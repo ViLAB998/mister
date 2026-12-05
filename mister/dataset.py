@@ -1,4 +1,7 @@
+from datetime import date
+import json
 from pathlib import Path
+from typing import Annotated
 import zipfile
 
 from loguru import logger
@@ -7,6 +10,7 @@ from tqdm import tqdm
 import typer
 
 from mister.config import RAW_DATA_DIR
+from mister.goal_api import SERIE_A_ID, GoalApiClient, rounds_status
 
 TRANSFERMARKT_URL = (
     "https://pub-e682421888d945d684bcae8890b0ec20.r2.dev/data/transfermarkt-datasets.zip"
@@ -14,6 +18,8 @@ TRANSFERMARKT_URL = (
 DATAHUB_URL = "https://datahub.io/football/italian-serie-a/_r/-/season-{code}.csv"
 DATAHUB_FIRST_SEASON = 2015
 DATAHUB_LAST_SEASON = 2025
+GOAL_API_SEASON = "2026-2027"
+GOAL_API_SEASON_START = date(2026, 7, 1)
 
 app = typer.Typer()
 
@@ -21,6 +27,7 @@ app = typer.Typer()
 @app.callback()
 def main() -> None:
     pass
+
 
 def download(url: str, dest: Path) -> Path:
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -64,6 +71,40 @@ def datahub(
         download(DATAHUB_URL.format(code=code), output_dir / f"season-{code}.csv")
     n_seasons = last_season - first_season + 1
     logger.success(f"{n_seasons} DataHub seasons downloaded to {output_dir}")
+
+
+@app.command()
+def goal_api(
+    rounds: Annotated[
+        list[int] | None,
+        typer.Option(
+            "--round", help="Round to download; repeat it for more. Default: all complete rounds."
+        ),
+    ] = None,
+    force: Annotated[bool, typer.Option(help="Download again rounds already on disk.")] = False,
+    output_dir: Path = RAW_DATA_DIR / "goal_api" / GOAL_API_SEASON,
+) -> None:
+    client = GoalApiClient()
+    fixtures = client.league_fixtures(SERIE_A_ID, GOAL_API_SEASON_START, date.today())
+    status = rounds_status(fixtures)
+    wanted = rounds or [number for number, round_ in status.items() if round_.complete]
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    for number in wanted:
+        round_ = status.get(number)
+        if round_ is None or not round_.finished:
+            logger.warning(f"Round {number}: no finished matches yet, skipped")
+            continue
+        if round_.pending:
+            logger.warning(f"Round {number}: {len(round_.pending)} matches not finished yet")
+        dest = output_dir / f"round_{number:02d}.json"
+        if dest.exists() and not force:
+            continue
+        details = [client.fixture(fixture_id) for fixture_id in round_.finished]
+        dest.write_text(json.dumps(details, ensure_ascii=False, indent=1), encoding="utf-8")
+        logger.info(f"Round {number}: {len(details)} matches saved to {dest}")
+
+    logger.success(f"{client.requests_made} requests used, {client.requests_remaining} left today")
 
 
 if __name__ == "__main__":
