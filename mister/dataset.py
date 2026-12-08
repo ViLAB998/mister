@@ -9,8 +9,8 @@ import requests
 from tqdm import tqdm
 import typer
 
+from mister.adapters.outbound.goal_api import SERIE_A_ID, GoalApiClient, rounds_status
 from mister.config import RAW_DATA_DIR
-from mister.goal_api import SERIE_A_ID, GoalApiClient, rounds_status
 
 TRANSFERMARKT_URL = (
     "https://pub-e682421888d945d684bcae8890b0ec20.r2.dev/data/transfermarkt-datasets.zip"
