@@ -416,6 +416,18 @@ wheels = [
 ]
 
 [[package]]
+name = "goal-api"
+version = "1.0.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "httpx" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/9d/bb/5901267ff3e53e6fef0eaabd26f0f9306ec742ee2e1fbde171fe86fb0155/goal_api-1.0.0.tar.gz", hash = "sha256:2a4a29cd8e4de59dec4cc26a029426a2a1fb878accb056893f5c7475e80a90da", size = 35751, upload-time = "2026-08-04T20:21:22.98Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/2e/dd/71029aa2f1ca87e6b6d1911fe05c2afc8ccd9e95c6256acb3484213f171a/goal_api-1.0.0-py3-none-any.whl", hash = "sha256:d8a2f0f1e61c330a0f4a3ba41d319da3afdeb7260aee081c4f632eaffc5f5230", size = 21797, upload-time = "2026-08-04T20:21:21.724Z" },
+]
+
+[[package]]
 name = "h11"
 version = "0.16.0"
 source = { registry = "https://pypi.org/simple" }
@@ -966,6 +978,7 @@ dependencies = [
     { name = "numpy" },
     { name = "pandas" },
     { name = "python-dotenv" },
+    { name = "requests" },
     { name = "scikit-learn" },
     { name = "tqdm" },
     { name = "typer" },
@@ -973,6 +986,7 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "goal-api" },
     { name = "ipython" },
     { name = "jupyterlab" },
     { name = "mkdocs" },
@@ -989,6 +1003,7 @@ requires-dist = [
     { name = "numpy" },
     { name = "pandas" },
     { name = "python-dotenv" },
+    { name = "requests" },
     { name = "scikit-learn" },
     { name = "tqdm" },
     { name = "typer" },
@@ -996,6 +1011,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "goal-api", specifier = ">=1.0.0" },
     { name = "ipython" },
     { name = "jupyterlab" },
     { name = "mkdocs" },

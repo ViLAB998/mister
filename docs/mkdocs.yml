@@ -1,4 +1,25 @@
-site_name: mister
-# 
+site_name: Mister-lite
+site_description: Serie A fantasy-football predictions and advice — SE4AI project
 site_author: Viviana Lamboni
-# 
+repo_url: https://github.com/ViLAB998/mister
+repo_name: ViLAB998/mister
+
+theme:
+  name: readthedocs
+
+extra_css:
+  - css/extra.css
+
+nav:
+  - Home: index.md
+  - Getting started: getting-started.md
+  - Requirements: requirements.md
+  - ML Canvas: ml_canvas.md
+  - Decision: decision.md
+
+markdown_extensions:
+  - toc:
+      permalink: true
+  - tables
+  - fenced_code
+  - admonition
