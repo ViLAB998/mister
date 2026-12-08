@@ -186,3 +186,8 @@ cython_debug/
 
 # PyPI configuration file
 .pypirc
+
+/data/raw/datahub/
+/data/raw/transfermarkt/
+/data/raw/goal_api/
+/data/interim/

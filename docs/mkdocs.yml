@@ -15,6 +15,7 @@ nav:
   - Getting started: getting-started.md
   - Requirements: requirements.md
   - ML Canvas: ml_canvas.md
+  - Decision: decision.md
 
 markdown_extensions:
   - toc:
