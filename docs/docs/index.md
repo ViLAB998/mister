@@ -17,3 +17,4 @@ The project follows the six milestones of the course: inception, reproducibility
 - [Getting started](getting-started.md): set up the environment and download the data.
 - [Requirements](requirements.md): what the system must do and how well.
 - [ML Canvas](ml_canvas.md): the machine-learning problem at a glance.
+- [Decisions](decision.md): the main choices made so far and why.
