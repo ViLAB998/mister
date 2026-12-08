@@ -15,9 +15,9 @@ FINISHED = "FINISHED"
 class GoalApiError(RuntimeError):
     pass
 
+
 @dataclass
 class RoundStatus:
-
     finished: list[str] = field(default_factory=list)
     pending: list[str] = field(default_factory=list)
 
@@ -41,7 +41,6 @@ def rounds_status(fixtures: list[dict[str, Any]]) -> dict[int, RoundStatus]:
 
 
 class GoalApiClient:
-
     def __init__(self, api_key: str | None = None, session: requests.Session | None = None):
         api_key = api_key or os.environ.get("GOAL_API_KEY")
         if not api_key:
