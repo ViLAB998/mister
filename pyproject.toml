@@ -4,7 +4,7 @@ build-backend = "flit_core.buildapi"
 
 [project]
 name = "mister"
-version = "0.0.1"
+version = "0.1.0"
 description = "SE4AI project: a Serie A fantasy football predictor"
 authors = [
   { name = "Viviana Lamboni" },

@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from mister.goal_api import GoalApiClient, GoalApiError, rounds_status
+from mister.adapters.outbound.goal_api import GoalApiClient, GoalApiError, rounds_status
 
 
 class FakeResponse:
