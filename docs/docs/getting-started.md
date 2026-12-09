@@ -25,7 +25,23 @@ Create a file named `.env` in the project root. It is ignored by Git and must ne
 GOAL_API_KEY=your-key
 ```
 
-## Download the data
+## Get the data
+
+The raw data is versioned with DVC: Git stores only small `.dvc` files with the hash of each folder, while the data itself lives in a private remote storage. The data is never committed to Git.
+
+### From the DVC remote
+
+With read access to the remote, store the credentials in `.dvc/config.local` (ignored by Git), then pull the exact version of the data used by the current commit:
+
+```bash
+uv run dvc remote modify --local storage access_key_id <key-id>
+uv run dvc remote modify --local storage secret_access_key <secret>
+uv run dvc pull
+```
+
+### From the original sources
+
+Without access to the remote, download the data again:
 
 ```bash
 uv run python -m mister.dataset transfermarkt   # player history
@@ -33,7 +49,17 @@ uv run python -m mister.dataset datahub         # team results
 uv run python -m mister.dataset goal-api        # current season, all completed rounds
 ```
 
-The raw data is saved under `data/raw/` and is not committed to Git. `goal-api` is incremental: rounds already on disk are skipped, so it can be run after every round. Use `--round N` to download a single round and `--force` to download it again.
+`goal-api` is incremental: rounds already on disk are skipped, so it can be run after every round. Use `--round N` to download a single round and `--force` to download it again.
+
+### After a new download
+
+When the raw data changes, record the new version and upload it:
+
+```bash
+uv run dvc add data/raw/transfermarkt data/raw/datahub data/raw/goal_api
+git add data/raw/*.dvc
+uv run dvc push
+```
 
 ## Run the checks
 

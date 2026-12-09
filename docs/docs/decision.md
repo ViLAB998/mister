@@ -2,6 +2,18 @@
 
 Each entry records a decision, why it was taken and what it changes. Newest first.
 
+## 2026-12-08 · Data versioning: DVC with a private S3-compatible remote
+ 
+**Context.** The planned platform for the DVC remote and experiment tracking was closed to new registrations at the time of this decision. The raw data cannot be published: one source has no license that allows redistribution, and the repository is public.
+ 
+**Decision.** Raw data is versioned with DVC. Git keeps only the hashes; the data is stored in a private bucket on Backblaze B2, which is S3-compatible and free up to 10 GB. Credentials stay in the local DVC configuration and never reach Git. Experiment tracking runs locally for now.
+ 
+**Alternatives considered.** An all-in-one MLOps platform with a free hosted tier was evaluated and discarded: it would replace both the data versioning and the experiment tracking tools with its own, instead of only providing storage for them.
+ 
+**Consequences.** Switching to another remote changes only the remote URL, not the code or the history. Anyone without access to the bucket can rebuild the raw data from the original sources with the download commands.
+ 
+---
+
 ## 2026-12-08 · Player matching across sources: automatic and periodically refreshed
 
 **Context.** The historical source and the current-season source identify players with different ids and spellings. The link must survive from one season to the next without manual work.
