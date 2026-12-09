@@ -1,0 +1,6 @@
+outs:
+- md5: bcde8be35f4261fde6f1eebf96d24daf.dir
+  size: 278410
+  nfiles: 11
+  hash: md5
+  path: datahub

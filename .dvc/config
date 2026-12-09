@@ -1,0 +1,5 @@
+[core]
+    remote = storage
+['remote "storage"']
+    url = s3://mister-dvc/dvcstore
+    endpointurl = https://s3.eu-central-003.backblazeb2.com

@@ -1,0 +1,6 @@
+outs:
+- md5: 2e5527d3e40a6ec77411e6120d2a8a10.dir
+  size: 5525232
+  nfiles: 14
+  hash: md5
+  path: goal_api
