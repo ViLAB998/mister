@@ -37,6 +37,7 @@ dev = [
     "ruff",
     "goal-api>=1.0.0",
     "dvc[s3]>=3.67.1",
+    "truststore>=0.10.5",
 ]
 
 [tool.ruff]

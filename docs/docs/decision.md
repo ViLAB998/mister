@@ -2,6 +2,8 @@
 
 Each entry records a decision, why it was taken and what it changes. Newest first.
 
+**Decision.** All match statistics from 2021/22 onwards (lineups, minutes, goals, assists, cards) come from the live source only. Team results before 2021/22 keep coming from the results dataset, used only to warm up the team ratings. The historical player source stays versioned and is used only for what the live source lacks or to check it: the previous-career history of players new to the league, static player attributes, and cross-source data-quality checks. Player matching becomes an enrichment step: an unmatched player loses only those extra attributes.
+
 ## 2026-12-08 · Data versioning: DVC with a private S3-compatible remote
  
 **Context.** The planned platform for the DVC remote and experiment tracking was closed to new registrations at the time of this decision. The raw data cannot be published: one source has no license that allows redistribution, and the repository is public.
@@ -11,8 +13,6 @@ Each entry records a decision, why it was taken and what it changes. Newest firs
 **Alternatives considered.** An all-in-one MLOps platform with a free hosted tier was evaluated and discarded: it would replace both the data versioning and the experiment tracking tools with its own, instead of only providing storage for them.
  
 **Consequences.** Switching to another remote changes only the remote URL, not the code or the history. Anyone without access to the bucket can rebuild the raw data from the original sources with the download commands.
- 
----
 
 ## 2026-12-08 · Player matching across sources: automatic and periodically refreshed
 
