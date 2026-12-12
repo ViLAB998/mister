@@ -9,7 +9,7 @@ import requests
 from tqdm import tqdm
 import typer
 
-from mister.adapters.outbound.goal_api import SERIE_A_ID, GoalApiClient, rounds_status
+from mister.adapters.outbound.goal_api import SERIE_A_ID, GoalApiClient, RoundStatus, rounds_status
 from mister.config import RAW_DATA_DIR
 
 TRANSFERMARKT_URL = (
@@ -18,8 +18,11 @@ TRANSFERMARKT_URL = (
 DATAHUB_URL = "https://datahub.io/football/italian-serie-a/_r/-/season-{code}.csv"
 DATAHUB_FIRST_SEASON = 2015
 DATAHUB_LAST_SEASON = 2025
-GOAL_API_SEASON = "2026-2027"
-GOAL_API_SEASON_START = date(2026, 7, 1)
+
+CURRENT_SEASON = 2026
+ROUNDS_PER_SEASON = 38
+DEFAULT_MAX_REQUESTS = 900
+LIST_COST = 5
 
 app = typer.Typer()
 
@@ -46,6 +49,80 @@ def download(url: str, dest: Path) -> Path:
 
 def season_code(start_year: int) -> str:
     return f"{start_year % 100:02d}{(start_year + 1) % 100:02d}"
+
+
+def season_dir(start_year: int) -> str:
+    return f"{start_year}-{start_year + 1}"
+
+
+def season_window(start_year: int, today: date) -> tuple[date, date]:
+    return date(start_year, 7, 1), min(date(start_year + 1, 6, 30), today)
+
+
+def season_over(start_year: int, today: date) -> bool:
+    return date(start_year + 1, 6, 30) < today
+
+
+def rounds_to_download(
+    status: dict[int, RoundStatus], over: bool, rounds: list[int] | None = None
+) -> list[int]:
+    if rounds:
+        return rounds
+    return [
+        number
+        for number, round_ in status.items()
+        if round_.complete or (over and round_.finished)
+    ]
+
+
+def out_of_budget(client: GoalApiClient, cost: int, max_requests: int) -> bool:
+    remaining = client.requests_remaining
+    return client.requests_made + cost > max_requests or (
+        remaining is not None and remaining < cost
+    )
+
+
+def download_season(
+    client: GoalApiClient,
+    start_year: int,
+    dest_dir: Path,
+    max_requests: int,
+    today: date,
+    rounds: list[int] | None = None,
+    force: bool = False,
+) -> bool:
+    label = season_dir(start_year)
+    over = season_over(start_year, today)
+    saved = len(list(dest_dir.glob("round_*.json")))
+    if over and not rounds and not force and saved >= ROUNDS_PER_SEASON:
+        logger.info(f"{label}: all rounds already on disk")
+        return True
+    if out_of_budget(client, LIST_COST, max_requests):
+        return False
+
+    fixtures = client.league_fixtures(SERIE_A_ID, *season_window(start_year, today))
+    status = rounds_status(fixtures)
+    dest_dir.mkdir(parents=True, exist_ok=True)
+
+    for number in rounds_to_download(status, over, rounds):
+        round_ = status.get(number)
+        if round_ is None or not round_.finished:
+            logger.warning(f"{label} round {number}: no finished matches, skipped")
+            continue
+        dest = dest_dir / f"round_{number:02d}.json"
+        if dest.exists() and not force:
+            continue
+        if out_of_budget(client, len(round_.finished), max_requests):
+            return False
+        if round_.pending:
+            logger.warning(
+                f"{label} round {number}: "
+                f"{len(round_.pending)} matches not finished, saved without them"
+            )
+        details = [client.fixture(fixture_id) for fixture_id in round_.finished]
+        dest.write_text(json.dumps(details, ensure_ascii=False, indent=1), encoding="utf-8")
+        logger.info(f"{label} round {number}: {len(details)} matches saved")
+    return True
 
 
 @app.command()
@@ -75,6 +152,14 @@ def datahub(
 
 @app.command()
 def goal_api(
+    seasons: Annotated[
+        list[int] | None,
+        typer.Option(
+            "--season",
+            help="First year of the season (2021 = 2021/22); repeat it for more. "
+            "Default: the current season.",
+        ),
+    ] = None,
     rounds: Annotated[
         list[int] | None,
         typer.Option(
@@ -82,28 +167,18 @@ def goal_api(
         ),
     ] = None,
     force: Annotated[bool, typer.Option(help="Download again rounds already on disk.")] = False,
-    output_dir: Path = RAW_DATA_DIR / "goal_api" / GOAL_API_SEASON,
+    max_requests: Annotated[
+        int, typer.Option(help="Stop before using more requests than this in one run.")
+    ] = DEFAULT_MAX_REQUESTS,
+    output_dir: Path = RAW_DATA_DIR / "goal_api",
 ) -> None:
     client = GoalApiClient()
-    fixtures = client.league_fixtures(SERIE_A_ID, GOAL_API_SEASON_START, date.today())
-    status = rounds_status(fixtures)
-    wanted = rounds or [number for number, round_ in status.items() if round_.complete]
-    output_dir.mkdir(parents=True, exist_ok=True)
-
-    for number in wanted:
-        round_ = status.get(number)
-        if round_ is None or not round_.finished:
-            logger.warning(f"Round {number}: no finished matches yet, skipped")
-            continue
-        if round_.pending:
-            logger.warning(f"Round {number}: {len(round_.pending)} matches not finished yet")
-        dest = output_dir / f"round_{number:02d}.json"
-        if dest.exists() and not force:
-            continue
-        details = [client.fixture(fixture_id) for fixture_id in round_.finished]
-        dest.write_text(json.dumps(details, ensure_ascii=False, indent=1), encoding="utf-8")
-        logger.info(f"Round {number}: {len(details)} matches saved to {dest}")
-
+    today = date.today()
+    for year in seasons or [CURRENT_SEASON]:
+        dest_dir = output_dir / season_dir(year)
+        if not download_season(client, year, dest_dir, max_requests, today, rounds, force):
+            logger.warning(f"Request budget reached at {season_dir(year)}: run again tomorrow")
+            break
     logger.success(f"{client.requests_made} requests used, {client.requests_remaining} left today")
 
 

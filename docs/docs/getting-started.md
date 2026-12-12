@@ -46,10 +46,18 @@ Without access to the remote, download the data again:
 ```bash
 uv run python -m mister.dataset transfermarkt   # player history
 uv run python -m mister.dataset datahub         # team results
-uv run python -m mister.dataset goal-api        # current season, all completed rounds
+uv run python -m mister.dataset goal-api        # current season, all complete rounds
 ```
 
 `goal-api` is incremental: rounds already on disk are skipped, so it can be run after every round. Use `--round N` to download a single round and `--force` to download it again.
+
+The match history of past seasons comes from GOAL API too. Pass the first year of each season with `--season`:
+
+```bash
+uv run python -m mister.dataset goal-api --season 2021 --season 2022 --season 2023 --season 2024 --season 2025
+```
+
+The whole history takes about 1,900 requests, more than the free daily quota. Each run stops before using more than `--max-requests` requests (900 by default) and the next run continues from where it stopped, so running the same command on three consecutive days downloads everything.
 
 ### After a new download
 
