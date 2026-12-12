@@ -1,0 +1,15 @@
+stages:
+  clean:
+    cmd: python -m mister.clean
+    deps:
+      - mister/clean.py
+      - data/raw/goal_api
+      - data/raw/datahub
+    outs:
+      - data/interim/matches.parquet
+      - data/interim/appearances.parquet
+      - data/interim/team_stats.parquet
+      - data/interim/results_history.parquet
+    metrics:
+      - reports/cleaning.json:
+          cache: false
