@@ -69,6 +69,28 @@ git add data/raw/*.dvc
 uv run dvc push
 ```
 
+## Run the pipeline
+
+The processing steps are DVC stages, declared in `dvc.yaml`. Run them with:
+
+```bash
+uv run dvc repro
+```
+
+DVC runs only the stages whose code or input data changed since the last run, and records the hash of every output in `dvc.lock`. The stages so far:
+
+| Stage | Input | Output |
+| --- | --- | --- |
+| `clean` | raw GOAL API rounds, DataHub results | `data/interim/*.parquet`, `reports/cleaning.json` |
+
+`reports/cleaning.json` counts what the cleaning changed or flagged (duplicate matches, repeated goals, dropped substitutions, score mismatches). Compare it with the last committed version with:
+
+```bash
+uv run dvc metrics diff
+```
+
+After a run, upload the new outputs with `uv run dvc push` and commit `dvc.lock`.
+
 ## Run the checks
 
 ```bash
