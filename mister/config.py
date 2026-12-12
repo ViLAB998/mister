@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -5,6 +6,11 @@ from loguru import logger
 
 # Load environment variables from .env file if it exists
 load_dotenv()
+
+if os.getenv("USE_SYSTEM_CERTS") == "1":
+    import truststore
+
+    truststore.inject_into_ssl()
 
 # Paths
 PROJ_ROOT = Path(__file__).resolve().parents[1]
