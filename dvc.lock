@@ -126,8 +126,8 @@ stages:
       size: 126162
     - path: mister/features.py
       hash: md5
-      md5: 64d260f2d771de99611f5bb32a1e5c9e
-      size: 4501
+      md5: 83aaa679c609232edeacc269a3b7050c
+      size: 4502
     - path: mister/snapshot.py
       hash: md5
       md5: 02266aadbcd84e80107450b302aef991
@@ -141,3 +141,24 @@ stages:
       hash: md5
       md5: cb6aeaa0db2989552575445ea81f463e
       size: 1251
+  evaluate:
+    cmd: python -m mister.modeling.evaluate
+    deps:
+    - path: data/processed/features.parquet
+      hash: md5
+      md5: 0020b2b68593821fbad0e3a3ac9f901b
+      size: 3759517
+    - path: mister/modeling/evaluate.py
+      hash: md5
+      md5: 25f77951486ead481bcfc77b10fdb199
+      size: 7104
+    params:
+      params.yaml:
+        evaluation:
+          first_test_season: 2022
+          last_test_season: 2025
+    outs:
+    - path: reports/evaluation.json
+      hash: md5
+      md5: 82574b550a0c6ce31725a102dc3a79bc
+      size: 346

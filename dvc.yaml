@@ -57,3 +57,14 @@ stages:
     metrics:
       - reports/features.json:
           cache: false
+
+  evaluate:
+    cmd: python -m mister.modeling.evaluate
+    deps:
+      - mister/modeling/evaluate.py
+      - data/processed/features.parquet
+    params:
+      - evaluation
+    metrics:
+      - reports/evaluation.json:
+          cache: false

@@ -85,6 +85,7 @@ DVC runs only the stages whose code or input data changed since the last run, an
 | `elo` | `matches`, `results_history`, `params.yaml` (`elo`) | `team_elo` (pre-match ratings), `team_ratings` (current ratings) in `data/interim/`, `reports/elo.json` |
 | `snapshots` | `matches`, `appearances`, `params.yaml` (`snapshots`) | `player_snapshots` in `data/interim/` (one row per roster player per team match, pre-match features and outcomes), `reports/snapshots.json` |
 | `features` | `player_snapshots`, `matches`, `team_elo` | `features` in `data/processed/` (snapshots plus team and opponent Elo, recent goals, calendar), `reports/features.json` |
+| `evaluate` | `features`, `params.yaml` (`evaluation`) | walk-forward scores of every model in `reports/evaluation.json`; runs logged to MLflow |
 
 `reports/cleaning.json` counts what the cleaning changed or flagged (duplicate matches, repeated goals, dropped substitutions, score mismatches); `reports/elo.json` holds the Brier score of the Elo forecasts against a constant forecast. Compare the metrics with the last committed version with:
 
@@ -102,6 +103,16 @@ uv run dvc exp show --only-changed --sort-by brier --sort-order asc
 Run experiments one at a time as above: on Windows the experiment queue (`dvc exp run --queue`) may never start its workers. To keep the best experiment, apply it with `uv run dvc exp apply <name>` and commit `params.yaml`, `dvc.lock` and the metrics.
 
 After a run, upload the new outputs with `uv run dvc push` and commit `dvc.lock`.
+
+## Track the experiments
+
+The `evaluate` stage logs every model and every test season to MLflow. By default the runs are stored locally in `mlflow.db` (ignored by Git); set `MLFLOW_TRACKING_URI` in `.env` to use a remote server instead. Browse them with:
+
+```bash
+uv run mlflow ui --backend-store-uri sqlite:///mlflow.db
+```
+
+Then open <http://127.0.0.1:5000> and the `walk-forward` experiment: one parent run per target and model, with one nested run per test season.
 
 ## Run the checks
 

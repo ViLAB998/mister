@@ -2,6 +2,16 @@
 
 Each entry records a decision, why it was taken and what it changes. Newest first.
 
+## 2026-12-13 · Evaluation protocol and experiment tracking
+ 
+**Context.** The models predict the future from the past, so a random split would let them learn from matches played after the ones they predict. The two targets are a yes/no event (whether a player plays) and a count that is zero most of the time (goals).
+ 
+**Decision.** Walk-forward validation by season: each test season from 2022/23 to 2025/26 is predicted by models trained on every earlier season only, as in production. Whether a player plays is scored with the Brier score; goals with the mean Poisson deviance, since the mean absolute error would reward a model that always predicts zero. Every model is compared with a constant forecast (the training mean) through a skill score, and with a simple baseline: the share of the last 10 matches played, and goals per 90 minutes times recent minutes. The goal rate is shrunk towards the league average with the weight of 900 minutes of play: without it, players with few minutes get extreme rates (1 goal in 10 minutes is 9 goals per 90) and the baseline is 12% worse than the constant. Runs are tracked with MLflow on a local SQLite store until a shared server is available; the summary of every model goes to `reports/evaluation.json` as a DVC metric.
+ 
+**Result.** Baselines on the four test seasons: 38% better than the constant for whether a player plays (Brier 0.155 vs 0.250), 19% better for goals (Poisson deviance 0.212 vs 0.261).
+ 
+**Consequences.** The current season is kept out of the evaluation: it is incomplete and it is the season the models will be monitored on. A model is worth keeping only if it beats the baseline on the same folds.
+
 ## 2026-12-13 · Player rows: the team roster, not the matchday squad
  
 **Context.** Predictions are made before a round, when the matchday squads are not known yet. A model trained only on called-up players learns the probability of playing given the call-up, and overestimates injured or excluded players at prediction time.
