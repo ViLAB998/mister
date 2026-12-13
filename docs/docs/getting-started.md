@@ -81,13 +81,23 @@ DVC runs only the stages whose code or input data changed since the last run, an
 
 | Stage | Input | Output |
 | --- | --- | --- |
-| `clean` | raw GOAL API rounds, DataHub results | `data/interim/*.parquet`, `reports/cleaning.json` |
+| `clean` | raw GOAL API rounds, DataHub results | `matches`, `appearances`, `team_stats`, `results_history` in `data/interim/`, `reports/cleaning.json` |
+| `elo` | `matches`, `results_history`, `params.yaml` (`elo`) | `team_elo` (pre-match ratings), `team_ratings` (current ratings) in `data/interim/`, `reports/elo.json` |
 
-`reports/cleaning.json` counts what the cleaning changed or flagged (duplicate matches, repeated goals, dropped substitutions, score mismatches). Compare it with the last committed version with:
+`reports/cleaning.json` counts what the cleaning changed or flagged (duplicate matches, repeated goals, dropped substitutions, score mismatches); `reports/elo.json` holds the Brier score of the Elo forecasts against a constant forecast. Compare the metrics with the last committed version with:
 
 ```bash
 uv run dvc metrics diff
 ```
+
+Hyperparameters live in `params.yaml`. To try a different value without editing the file, run an experiment and compare it with the others:
+
+```bash
+uv run dvc exp run --set-param elo.k=30
+uv run dvc exp show --only-changed --sort-by brier --sort-order asc
+```
+
+Run experiments one at a time as above: on Windows the experiment queue (`dvc exp run --queue`) may never start its workers. To keep the best experiment, apply it with `uv run dvc exp apply <name>` and commit `params.yaml`, `dvc.lock` and the metrics.
 
 After a run, upload the new outputs with `uv run dvc push` and commit `dvc.lock`.
 
