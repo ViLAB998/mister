@@ -2,6 +2,40 @@
 
 Each entry records a decision, why it was taken and what it changes. Newest first.
 
+## 2026-12-13 · Assists and cards: one model per target, chosen on the folds
+ 
+**Context.** The fantasy score also needs expected assists and the chance of a yellow and of a red card. The outcomes were already in the table, so the walk-forward evaluation was extended from two to five targets: yes/no targets (plays, yellow, red) are scored with the Brier score and the calibration error, counts (goals, assists) with the mean Poisson deviance.
+ 
+**Baselines.** Assists use the shrunk career rate times recent minutes, as goals do. Cards use the league rate per appearance times the share of the last 10 matches played. A first baseline for yellow cards, the share of the last 10 matches with a yellow, was 5.6% worse than the constant: with no shrinkage, 2 yellows in 10 matches become a 20% chance.
+ 
+**Result** (four test seasons, 2022/23–2025/26).
+ 
+| Target | Model | Score | Skill | Calibration error |
+|---|---|---|---|---|
+| assists | rate × minutes | 0.1776 | 11.6% | – |
+| assists | Poisson | 0.1717 | 14.6% | – |
+| assists | LightGBM | 0.1705 | 15.2% | – |
+| yellow | rate × played | 0.0521 | 2.4% | 0.012 |
+| yellow | logistic | 0.0514 | 3.9% | 0.007 |
+| yellow | LightGBM | 0.0518 | 3.1% | 0.012 |
+| red | rate × played | 0.00263 | 0.1% | 0.001 |
+| red | logistic | 0.00263 | 0.1% | 0.001 |
+| red | LightGBM | 0.00264 | −0.3% | 0.003 |
+ 
+**Decision.** The production model is chosen per target, as the best score on the folds:
+ 
+| Target | Model |
+|---|---|
+| plays, goals, assists | LightGBM |
+| yellow card | logistic regression |
+| red card | league rate per appearance × chance of playing |
+ 
+**Consequences.**
+ 
+- Cards are barely predictable from the current features: most of the skill on yellows comes from whether the player plays. Role, referee and opponent style are the missing signals.
+- Red cards (about 0.26% of the rows) are not predictable at all: a constant rate per appearance is the honest model, and no learned model is kept for them.
+- The model registry (#24) promotes the best model of each target, so the choice above is applied automatically and revised when new seasons change the scores.
+
 ## 2026-12-13 · First models: linear and gradient boosted trees, with stable features
  
 **Context.** The plan of 07/12 required a baseline, a linear model and gradient boosted trees on the same folds. The first runs exposed two problems. Career totals (minutes, matches, goals, assists) grow every season, so the test season always lies outside the range seen in training; with them, the calibration error of the logistic model rose from about 0.02 to 0.11 in a simulation. And the per-90 career rates of players with very few minutes reached 45 assists and 22.5 goals per 90: the Poisson regression turned them into predictions up to 20,035 goals in the 2024 fold and was 144% worse than the constant (notebook `2.1-vl-poisson-diagnosis`).
