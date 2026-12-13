@@ -29,3 +29,17 @@ stages:
     metrics:
       - reports/elo.json:
           cache: false
+
+  snapshots:
+    cmd: python -m mister.snapshot
+    deps:
+      - mister/snapshot.py
+      - data/interim/matches.parquet
+      - data/interim/appearances.parquet
+    params:
+      - snapshots
+    outs:
+      - data/interim/player_snapshots.parquet
+    metrics:
+      - reports/snapshots.json:
+          cache: false

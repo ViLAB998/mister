@@ -3,3 +3,6 @@ elo:
   home_advantage: 30
   initial: 1500
   season_regression: 0.2
+snapshots:
+  roster_window: 10
+  form_windows: [3, 5, 10]

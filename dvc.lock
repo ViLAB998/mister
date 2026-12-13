@@ -77,3 +77,35 @@ stages:
       hash: md5
       md5: 6e5c27c51921c63f959e6026bb1b165e
       size: 103
+  snapshots:
+    cmd: python -m mister.snapshot
+    deps:
+    - path: data/interim/appearances.parquet
+      hash: md5
+      md5: 8680ef3d6299dd30bd35478d631dd0e1
+      size: 719589
+    - path: data/interim/matches.parquet
+      hash: md5
+      md5: ded19a561833f2e23f6b6b6220fccba9
+      size: 75803
+    - path: mister/snapshot.py
+      hash: md5
+      md5: 80c07d10b5a66fd5ac5cde7b2d90aefa
+      size: 9011
+    params:
+      params.yaml:
+        snapshots:
+          roster_window: 10
+          form_windows:
+          - 3
+          - 5
+          - 10
+    outs:
+    - path: data/interim/player_snapshots.parquet
+      hash: md5
+      md5: 3c4d29184cf1a9cb6f3589b45e70a443
+      size: 3550340
+    - path: reports/snapshots.json
+      hash: md5
+      md5: cf015ec186c0550bd9f9ee85cab90616
+      size: 170

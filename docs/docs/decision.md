@@ -2,6 +2,14 @@
 
 Each entry records a decision, why it was taken and what it changes. Newest first.
 
+## 2026-12-13 · Player rows: the team roster, not the matchday squad
+ 
+**Context.** Predictions are made before a round, when the matchday squads are not known yet. A model trained only on called-up players learns the probability of playing given the call-up, and overestimates injured or excluded players at prediction time.
+ 
+**Decision.** Each team match has one row per player of the team's roster at that moment: every player listed in the team's matchday squad in its previous 10 matches, unless he has been listed by another team since. Players not called up stay in the roster with `played = False`. A player's first call-up is not a row (no history to predict from: cold start, handled separately). The call-up is stored as an outcome (`listed`) but never used as a feature, so a second model can use it later, once squads are announced.
+ 
+**Consequences.** All player features are computed from earlier matches only (form over the last 3, 5 and 10 team matches, season and career totals, last match, days since the last appearance). The roster window is a parameter in `params.yaml`.
+
 ## 2026-12-13 · Elo hyperparameters
 
 **Context.** The team ratings follow the World Football Elo rules (home advantage, goal-difference multiplier), the Elo variant with the best predictive power for football in published comparisons. Three hyperparameters remain: K (how much each match moves the ratings), the home advantage and the regression towards the mean between seasons.
