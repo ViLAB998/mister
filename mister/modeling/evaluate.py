@@ -1,31 +1,60 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import json
 import os
 from pathlib import Path
 
+from lightgbm import LGBMClassifier, LGBMRegressor
 from loguru import logger
 import mlflow
 import numpy as np
 import pandas as pd
+from sklearn.impute import SimpleImputer
+from sklearn.linear_model import LogisticRegression, PoissonRegressor
 from sklearn.metrics import brier_score_loss, mean_poisson_deviance
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
 import typer
 import yaml
 
 from mister.config import PROCESSED_DATA_DIR, PROJ_ROOT, REPORTS_DIR
+from mister.features import feature_columns
 
 app = typer.Typer()
 
 EXPERIMENT = "walk-forward"
 MIN_RATE = 1e-6
+SEED = 42
+CALIBRATION_BINS = 10
 
 
 @dataclass(frozen=True)
 class EvaluationParams:
     first_test_season: int = 2022
     last_test_season: int = 2025
+    lightgbm: dict = field(
+        default_factory=lambda: {
+            "n_estimators": 300,
+            "learning_rate": 0.05,
+            "num_leaves": 31,
+            "min_child_samples": 100,
+            "subsample": 0.8,
+            "subsample_freq": 1,
+            "colsample_bytree": 0.8,
+        }
+    )
 
 
-class Constant:
+class Model:
+    name = "model"
+
+    def __init__(self, params: EvaluationParams | None = None):
+        self.params = params or EvaluationParams()
+
+    def hyperparameters(self) -> dict:
+        return {}
+
+
+class Constant(Model):
     name = "constant"
 
     def fit(self, train: pd.DataFrame, target: str) -> "Constant":
@@ -36,7 +65,7 @@ class Constant:
         return np.full(len(test), self.value)
 
 
-class RecentPlayed:
+class RecentPlayed(Model):
     name = "recent_form"
 
     def fit(self, train: pd.DataFrame, target: str) -> "RecentPlayed":
@@ -46,7 +75,7 @@ class RecentPlayed:
         return test["played_last10"].fillna(0).to_numpy()
 
 
-class GoalRate:
+class GoalRate(Model):
     name = "rate_x_minutes"
     prior_minutes = 900
 
@@ -57,7 +86,7 @@ class GoalRate:
 
     def rate(self, test: pd.DataFrame) -> pd.Series:
         minutes = test["career_minutes"].fillna(0)
-        goals = (test["career_goals_per90"] * minutes / 90).fillna(0)
+        goals = test["career_goals"].fillna(0)
         prior_goals = self.average_rate * self.prior_minutes / 90
         return (goals + prior_goals) / (minutes + self.prior_minutes) * 90
 
@@ -65,10 +94,72 @@ class GoalRate:
         minutes = test["minutes_last10"].fillna(0)
         return (self.rate(test) * minutes / 90).to_numpy()
 
+    def hyperparameters(self) -> dict:
+        return {"prior_minutes": self.prior_minutes}
+
+
+class Learned(Model):
+    def build(self):
+        raise NotImplementedError
+
+    def fit(self, train: pd.DataFrame, target: str) -> "Learned":
+        self.features = feature_columns(train)
+        self.estimator = self.build()
+        self.estimator.fit(train[self.features].astype(float), train[target].astype(float))
+        return self
+
+    def predict(self, test: pd.DataFrame) -> np.ndarray:
+        X = test[self.features].astype(float)
+        if hasattr(self.estimator, "predict_proba"):
+            return self.estimator.predict_proba(X)[:, 1]
+        return self.estimator.predict(X)
+
+
+def linear(estimator):
+    return make_pipeline(
+        SimpleImputer(strategy="median", add_indicator=True), StandardScaler(), estimator
+    )
+
+
+class Logistic(Learned):
+    name = "logistic"
+
+    def build(self):
+        return linear(LogisticRegression(max_iter=1000))
+
+
+class Poisson(Learned):
+    name = "poisson"
+
+    def build(self):
+        return linear(PoissonRegressor(alpha=1e-4, max_iter=1000))
+
+
+class BoostingPlayed(Learned):
+    name = "lightgbm"
+
+    def build(self):
+        return LGBMClassifier(**self.params.lightgbm, random_state=SEED, verbose=-1)
+
+    def hyperparameters(self) -> dict:
+        return self.params.lightgbm
+
+
+class BoostingGoals(Learned):
+    name = "lightgbm"
+
+    def build(self):
+        return LGBMRegressor(
+            objective="poisson", **self.params.lightgbm, random_state=SEED, verbose=-1
+        )
+
+    def hyperparameters(self) -> dict:
+        return self.params.lightgbm
+
 
 MODELS = {
-    "played": [Constant, RecentPlayed],
-    "goals": [Constant, GoalRate],
+    "played": [Constant, RecentPlayed, Logistic, BoostingPlayed],
+    "goals": [Constant, GoalRate, Poisson, BoostingGoals],
 }
 
 
@@ -87,6 +178,15 @@ def score(target: str, y_true: np.ndarray, y_pred: np.ndarray) -> float:
     return float(mean_poisson_deviance(y_true, np.maximum(y_pred, MIN_RATE)))
 
 
+def calibration_error(y_true: np.ndarray, y_pred: np.ndarray) -> float:
+    bins = np.minimum((np.clip(y_pred, 0, 1) * CALIBRATION_BINS).astype(int), CALIBRATION_BINS - 1)
+    frame = pd.DataFrame({"bin": bins, "pred": y_pred, "true": y_true.astype(float)})
+    grouped = frame.groupby("bin").agg(
+        pred=("pred", "mean"), true=("true", "mean"), n=("pred", "size")
+    )
+    return float((grouped["pred"] - grouped["true"]).abs().mul(grouped["n"]).sum() / len(frame))
+
+
 def evaluate(table: pd.DataFrame, params: EvaluationParams) -> pd.DataFrame:
     rows = []
     for train_seasons, test_season in folds(sorted(table["season"].unique()), params):
@@ -96,8 +196,9 @@ def evaluate(table: pd.DataFrame, params: EvaluationParams) -> pd.DataFrame:
             y_true = test[target].to_numpy()
             reference = score(target, y_true, Constant().fit(train, target).predict(test))
             for model_class in models:
-                model = model_class().fit(train, target)
-                value = score(target, y_true, model.predict(test))
+                model = model_class(params).fit(train, target)
+                y_pred = model.predict(test)
+                value = score(target, y_true, y_pred)
                 rows.append(
                     {
                         "target": target,
@@ -107,6 +208,10 @@ def evaluate(table: pd.DataFrame, params: EvaluationParams) -> pd.DataFrame:
                         "rows": len(test),
                         "score": value,
                         "skill": 1 - value / reference,
+                        "calibration_error": (
+                            calibration_error(y_true, y_pred) if target == "played" else np.nan
+                        ),
+                        "hyperparameters": model.hyperparameters(),
                     }
                 )
     return pd.DataFrame(rows)
@@ -120,8 +225,15 @@ def setup_mlflow(root: Path = PROJ_ROOT) -> None:
     mlflow.set_experiment(EXPERIMENT)
 
 
+def fold_metrics(target: str, fold) -> dict:
+    metric = {"played": "brier", "goals": "poisson_deviance"}[target]
+    values = {metric: fold.score, "skill": fold.skill}
+    if target == "played":
+        values["calibration_error"] = fold.calibration_error
+    return values
+
+
 def log_runs(results: pd.DataFrame, params: EvaluationParams) -> None:
-    metric = {"played": "brier", "goals": "poisson_deviance"}
     for (target, model), runs in results.groupby(["target", "model"], sort=False):
         with mlflow.start_run(run_name=f"{target}/{model}"):
             mlflow.set_tags({"target": target, "model": model})
@@ -129,6 +241,7 @@ def log_runs(results: pd.DataFrame, params: EvaluationParams) -> None:
                 {
                     "first_test_season": params.first_test_season,
                     "last_test_season": params.last_test_season,
+                    **runs["hyperparameters"].iloc[0],
                 }
             )
             for fold in runs.itertuples():
@@ -139,33 +252,36 @@ def log_runs(results: pd.DataFrame, params: EvaluationParams) -> None:
                     mlflow.log_params(
                         {"test_season": fold.test_season, "train_seasons": fold.train_seasons}
                     )
-                    mlflow.log_metrics({metric[target]: fold.score, "skill": fold.skill})
+                    mlflow.log_metrics(fold_metrics(target, fold))
+            means = runs[["score", "skill", "calibration_error"]].mean()
             mlflow.log_metrics(
-                {
-                    f"mean_{metric[target]}": runs["score"].mean(),
-                    "mean_skill": runs["skill"].mean(),
-                }
+                {f"mean_{name}": value for name, value in fold_metrics(target, means).items()}
             )
 
 
 def report(results: pd.DataFrame) -> dict:
     summary = results.groupby(["target", "model"], sort=False).agg(
-        score=("score", "mean"), skill=("skill", "mean")
+        score=("score", "mean"),
+        skill=("skill", "mean"),
+        calibration_error=("calibration_error", "mean"),
     )
-    return {
-        target: {
-            model: {"score": round(float(row.score), 5), "skill": round(float(row.skill), 4)}
-            for (_, model), row in group.iterrows()
-        }
-        for target, group in summary.groupby(level="target", sort=False)
-    }
+    output = {}
+    for (target, model), row in summary.iterrows():
+        values = {"score": round(float(row.score), 5), "skill": round(float(row.skill), 4)}
+        if target == "played":
+            values["calibration_error"] = round(float(row.calibration_error), 4)
+        output.setdefault(target, {})[model] = values
+    return output
 
 
 def load_params(path: Path) -> EvaluationParams:
     if not path.exists():
         return EvaluationParams()
-    values = (yaml.safe_load(path.read_text(encoding="utf-8")) or {}).get("evaluation", {})
-    return EvaluationParams(**values)
+    values = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    evaluation = dict(values.get("evaluation", {}))
+    if "lightgbm" in values:
+        evaluation["lightgbm"] = values["lightgbm"]
+    return EvaluationParams(**evaluation)
 
 
 @app.command()

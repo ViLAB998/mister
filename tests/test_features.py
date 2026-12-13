@@ -8,7 +8,6 @@ from mister.snapshot import OUTCOMES, SnapshotParams, build_snapshots
 
 
 def make_matches(scores):
-    """Matches between A and B, one week apart; A at home in even matches."""
     rows = []
     for i, (a_goals, b_goals) in enumerate(scores):
         a_home = i % 2 == 0
@@ -64,11 +63,11 @@ def test_team_context_takes_the_side_of_each_team():
     matches = make_matches([(2, 0), (1, 1)])
     context = team_context(matches, make_elo(matches)).set_index(["match_id", "team_id"])
 
-    assert context.loc[("m0", "A"), "team_elo"] == 1550  # A at home
+    assert context.loc[("m0", "A"), "team_elo"] == 1550
     assert context.loc[("m0", "B"), "team_elo"] == 1450
     assert context.loc[("m0", "A"), "team_elo_expected"] == pytest.approx(0.6)
     assert context.loc[("m0", "B"), "team_elo_expected"] == pytest.approx(0.4)
-    assert context.loc[("m1", "A"), "team_elo"] == 1450  # A away
+    assert context.loc[("m1", "A"), "team_elo"] == 1450
 
 
 def test_recent_goals_use_earlier_matches_only():
@@ -100,7 +99,20 @@ def test_feature_columns_exclude_ids_and_outcomes():
 
     assert "team_elo" in features and "played_last3" in features
     assert not set(features) & set(OUTCOMES)
+    assert not {"career_minutes", "career_goals", "career_assists", "history_matches"} & set(
+        features
+    )
     assert "player_key" not in features and "match_id" not in features
+
+
+def test_auxiliary_totals_stay_in_the_table():
+    matches = make_matches([(1, 0), (0, 1)])
+    snapshots = build_snapshots(matches, make_appearances(matches), SnapshotParams())
+    table = build_features(snapshots, matches, make_elo(matches))
+
+    assert {"career_minutes", "career_goals", "career_assists", "history_matches"} <= set(
+        table.columns
+    )
 
 
 def test_main_writes_features_and_report(tmp_path):

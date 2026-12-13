@@ -20,18 +20,17 @@ ID_COLUMNS = [
     "player_key",
     "player_name",
 ]
+AUXILIARY_COLUMNS = ["history_matches", "career_minutes", "career_goals", "career_assists"]
 TEAM_FORM_WINDOW = 5
 NEW_SEASON_ROUNDS = 3
 
 
 def feature_columns(table: pd.DataFrame) -> list[str]:
-    """Every column that is neither an identifier nor a match outcome."""
-    excluded = set(ID_COLUMNS) | set(OUTCOMES)
+    excluded = set(ID_COLUMNS) | set(OUTCOMES) | set(AUXILIARY_COLUMNS)
     return [column for column in table.columns if column not in excluded]
 
 
 def team_context(matches: pd.DataFrame, team_elo: pd.DataFrame) -> pd.DataFrame:
-    """Pre-match context of every team in every match: Elo and recent goals."""
     team = team_matches(matches)
     goals = pd.concat(
         [
@@ -90,7 +89,7 @@ def build_features(
     table["home"] = table["home"].astype(int)
     table["new_season"] = (table["round"] <= NEW_SEASON_ROUNDS).astype(int)
 
-    columns = ID_COLUMNS + feature_columns(table) + OUTCOMES
+    columns = ID_COLUMNS + feature_columns(table) + AUXILIARY_COLUMNS + OUTCOMES
     return table[columns].sort_values(
         ["kickoff_utc", "match_id", "team_id", "player_key"], ignore_index=True
     )
