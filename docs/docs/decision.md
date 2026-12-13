@@ -2,6 +2,14 @@
 
 Each entry records a decision, why it was taken and what it changes. Newest first.
 
+## 2026-12-13 · Architecture: data pipeline and hexagonal application
+ 
+**Context.** The project has two parts with different needs. The offline part turns raw data into features, models and batch predictions, and must be reproducible step by step. The online part answers user requests (predictions, best lineup, auction prices) and must stay independent of where data and models are stored.
+ 
+**Decision.** The offline part follows the Cookiecutter Data Science layout: each step is a module in `mister/` (`dataset`, `clean`, `elo`, …) run as a DVC stage declared in `dvc.yaml`, with parameters in `params.yaml`. The online part follows a light hexagonal architecture: business rules in `mister/domain`, use cases and ports (abstract base classes) in `mister/application`, implementations in `mister/adapters` (inbound: API and MCP server; outbound: database, model store, data sources).
+ 
+**Consequences.** Knowledge needed by both parts lives in `mister/domain` and is imported by the pipeline too (for example the canonical team names). The application reads what the pipeline produces only through outbound adapters, so storage can change without touching the use cases.
+
 **Decision.** All match statistics from 2021/22 onwards (lineups, minutes, goals, assists, cards) come from the live source only. Team results before 2021/22 keep coming from the results dataset, used only to warm up the team ratings. The historical player source stays versioned and is used only for what the live source lacks or to check it: the previous-career history of players new to the league, static player attributes, and cross-source data-quality checks. Player matching becomes an enrichment step: an unmatched player loses only those extra attributes.
 
 ## 2026-12-08 · Data versioning: DVC with a private S3-compatible remote

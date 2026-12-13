@@ -1,0 +1,5 @@
+elo:
+  k: 20
+  home_advantage: 60
+  initial: 1500
+  season_regression: 0.2
