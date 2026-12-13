@@ -18,3 +18,5 @@ lightgbm:
   subsample: 0.8
   subsample_freq: 1
   colsample_bytree: 0.8
+registry:
+  skill_tolerance: 0.005

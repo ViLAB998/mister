@@ -1,6 +1,25 @@
 # Decision log
 
 Each entry records a decision, why it was taken and what it changes. Newest first.
+ 
+## 2026-12-13 · Model registry: champion and challenger per target
+ 
+**Context.** The evaluation picks a model per target on the walk-forward folds, but the production models must be trained on every match played, stored, versioned and replaced only when a better one is available.
+ 
+**Decision.** A `train` stage:
+ 
+- chooses the model of each target from `reports/evaluation.json`: the simplest model within 0.5 points of skill from the best (`registry.skill_tolerance`), in the order baseline, linear, LightGBM; the constant is only the reference. With the current scores the choice matches the entry on assists and cards;
+- trains it on every match played, including the current season (126,152 rows, 2021/22–2026/27), and saves it to `models/<target>.joblib`, versioned with DVC;
+- registers it in the MLflow Model Registry as `mister-<target>` with the alias `challenger`, and moves the alias `champion` to it if its walk-forward skill is at least the champion's. The skill is stored as a tag of each version, so later versions are compared with it;
+- writes the choice, the version and the promotion to `reports/train.json`.
+ 
+Models are registered as MLflow pyfunc models, so every model, from LightGBM to the constant rate for red cards, is loaded the same way: `models:/mister-<target>@champion`.
+ 
+**Consequences.**
+ 
+- Predictions always use the champion; a worse model can be registered but never replaces it.
+- The registry lives in the local MLflow store, like the runs: another machine rebuilds it with `dvc repro`, and the version numbers can differ between machines.
+- Promotion compares walk-forward skills, so it is only meaningful while the evaluation protocol stays the same; a change to the protocol needs a new comparison of the current champion.
 
 ## 2026-12-13 · Feature-group ablation: recent form carries the models
  
