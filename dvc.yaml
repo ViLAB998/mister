@@ -125,3 +125,17 @@ stages:
     metrics:
       - reports/predictions.json:
           cache: false
+
+  score:
+    cmd: python -m mister.modeling.score
+    deps:
+      - mister/modeling/score.py
+      - mister/domain/scoring.py
+      - data/processed/predictions.parquet
+    params:
+      - scoring
+    outs:
+      - data/processed/scores.parquet
+    metrics:
+      - reports/scores.json:
+          cache: false

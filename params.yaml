@@ -20,3 +20,10 @@ lightgbm:
   colsample_bytree: 0.8
 registry:
   skill_tolerance: 0.005
+scoring:
+  base_vote: 6
+  goal: 3
+  assist: 1
+  yellow_card: -0.5
+  red_card: -1
+  goal_conceded: -1

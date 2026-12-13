@@ -1,0 +1,16 @@
+{
+  "round": 16,
+  "players": 604,
+  "rules": {
+    "base_vote": 6,
+    "goal": 3,
+    "assist": 1,
+    "yellow_card": -0.5,
+    "red_card": -1,
+    "goal_conceded": -1
+  },
+  "mean_exp_points": 3.115,
+  "mean_exp_points_likely_starters": 5.69,
+  "max_exp_points": 7.219,
+  "mean_exp_goals_conceded": 1.339
+}

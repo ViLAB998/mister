@@ -2,6 +2,25 @@
 
 Each entry records a decision, why it was taken and what it changes. Newest first.
 
+## 2026-12-13 · Expected fantasy score: fixed base vote and league rules as input
+ 
+**Context.** The fantasy score of a player is the newspaper vote plus bonuses and penalties. The data has no newspaper votes and does not say who is a goalkeeper.
+ 
+**Decision.**
+ 
+- The ScoreEngine is domain code (`mister/domain/scoring.py`), with no dependency on pandas or storage. The expected score is the chance of playing times a fixed base vote, plus the expected bonuses and penalties: P(plays) × 6 + 3 × E[goals] + 1 × E[assists] − 0.5 × P(yellow) − 1 × P(red).
+- Goalkeepers also lose 1 point per expected goal conceded, weighted by their chance of playing. The expected goals conceded by a team are the expected goals of the opposing players.
+- The role comes from the user's squad, with the letters of the official list (P, D, C, A). The pipeline stage `score` computes the score both as an outfield player and as a goalkeeper; the application picks one by role.
+- Bonuses and penalties are a `ScoringRules` input with the classic values as defaults, set in `params.yaml` under `scoring`, because every league has its own.
+- The expected score if the player plays (the expected score divided by the chance of playing) is also available, for choosing between starters and bench.
+ 
+**Result** (round 16 of 2026/27). Expected goals conceded per team 1.34, half of the 2.68 expected goals per match; 5.69 expected points for players with at least 80% chance of playing; best player 7.22.
+ 
+**Consequences.**
+ 
+- Two players who play without bonuses are worth the same: the expected score ranks players by how likely they are to play and to score, not by how well they play.
+- A model of the newspaper vote would need a source of votes, which is not available for free.
+
 ## 2026-12-13 · Batch predictions for the next round
  
 **Context.** The application needs, for every player, the five predictions for the next round. The download commands only fetched finished rounds, and the features were built only for matches already played.
