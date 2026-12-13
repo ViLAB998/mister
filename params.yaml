@@ -6,3 +6,6 @@ elo:
 snapshots:
   roster_window: 10
   form_windows: [3, 5, 10]
+evaluation:
+  first_test_season: 2022
+  last_test_season: 2025

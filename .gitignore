@@ -191,3 +191,7 @@ cython_debug/
 /data/raw/transfermarkt/
 /data/raw/goal_api/
 /data/interim/
+
+mlflow.db
+mlruns/
+mlartifacts/
