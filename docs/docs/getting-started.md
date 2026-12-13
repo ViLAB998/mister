@@ -100,6 +100,7 @@ DVC runs only the stages whose code or input data changed since the last run, an
 | `ablation` | `features`, `params.yaml` (`evaluation`, `lightgbm`) | change in skill of the production model of each target without each feature group in `reports/ablation.json`; runs logged to MLflow |
 | `train` | `features`, `reports/evaluation.json`, `params.yaml` (`lightgbm`, `registry`) | the chosen model of each target trained on every match played, in `models/`; registered in MLflow as `mister-<target>` with `champion` and `challenger` aliases; `reports/train.json` |
 | `predict` | fixtures of the next round, `matches`, `appearances`, `team_elo`, `team_ratings`, champion models | `predictions.parquet` in `data/processed/` (one row per roster player: chance of playing, expected goals and assists, chance of a yellow and a red card), `reports/predictions.json` |
+| `score` | `predictions.parquet`, `params.yaml` (`scoring`) | `scores.parquet` in `data/processed/` (expected goals conceded per team, expected fantasy points as an outfield player and as a goalkeeper), `reports/scores.json` |
 
 `reports/cleaning.json` counts what the cleaning changed or flagged (duplicate matches, repeated goals, dropped substitutions, score mismatches); `reports/elo.json` holds the Brier score of the Elo forecasts against a constant forecast. Compare the metrics with the last committed version with:
 

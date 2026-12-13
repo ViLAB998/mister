@@ -302,8 +302,8 @@ stages:
       size: 5054
     - path: mister/modeling/predict.py
       hash: md5
-      md5: d5ba3ba83d9c23bb7a308fd6cdff04ae
-      size: 6888
+      md5: d987a7997c1882c2420abf39e66d0459
+      size: 6889
     - path: mister/snapshot.py
       hash: md5
       md5: 224e05f74eeec59a90686d23a95c2582
@@ -331,3 +331,36 @@ stages:
       hash: md5
       md5: e2b433440821a20781cff2b195722a04
       size: 406
+  score:
+    cmd: python -m mister.modeling.score
+    deps:
+    - path: data/processed/predictions.parquet
+      hash: md5
+      md5: 46a436d2ae17f1a32885a4c6d1b37d85
+      size: 48145
+    - path: mister/domain/scoring.py
+      hash: md5
+      md5: 398a1aeb3ba7064e2d0a3e441ae3e446
+      size: 1477
+    - path: mister/modeling/score.py
+      hash: md5
+      md5: 42b1f37c169e3cf70aa952a130796c32
+      size: 3109
+    params:
+      params.yaml:
+        scoring:
+          base_vote: 6
+          goal: 3
+          assist: 1
+          yellow_card: -0.5
+          red_card: -1
+          goal_conceded: -1
+    outs:
+    - path: data/processed/scores.parquet
+      hash: md5
+      md5: c81fc612318a20fd95f360a446f41dcc
+      size: 62699
+    - path: reports/scores.json
+      hash: md5
+      md5: 7fcbb4a4cb3862130679b65784b3095c
+      size: 325
