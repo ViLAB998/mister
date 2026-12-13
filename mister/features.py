@@ -21,6 +21,7 @@ ID_COLUMNS = [
     "player_name",
 ]
 AUXILIARY_COLUMNS = ["history_matches", "career_minutes", "career_goals", "career_assists"]
+CONTEXT_FEATURES = ["home", "new_season"]
 TEAM_FORM_WINDOW = 5
 NEW_SEASON_ROUNDS = 3
 
@@ -28,6 +29,24 @@ NEW_SEASON_ROUNDS = 3
 def feature_columns(table: pd.DataFrame) -> list[str]:
     excluded = set(ID_COLUMNS) | set(OUTCOMES) | set(AUXILIARY_COLUMNS)
     return [column for column in table.columns if column not in excluded]
+
+
+def feature_group(name: str) -> str:
+    if name in CONTEXT_FEATURES:
+        return "context"
+    if name.startswith("opponent_") or name == "elo_diff":
+        return "opponent"
+    for prefix in ("team", "season", "career"):
+        if name.startswith(f"{prefix}_"):
+            return prefix
+    return "form"
+
+
+def feature_groups(table: pd.DataFrame) -> dict[str, list[str]]:
+    groups = {}
+    for column in feature_columns(table):
+        groups.setdefault(feature_group(column), []).append(column)
+    return groups
 
 
 def team_context(matches: pd.DataFrame, team_elo: pd.DataFrame) -> pd.DataFrame:

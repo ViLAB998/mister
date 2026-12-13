@@ -1,0 +1,50 @@
+{
+  "played": {
+    "model": "lightgbm",
+    "skill": 0.5129,
+    "skill_change_without": {
+      "form": -0.1719,
+      "season": -0.0062,
+      "career": -0.0007,
+      "team": -0.0007,
+      "context": 0.0001,
+      "opponent": 0.0001
+    }
+  },
+  "goals": {
+    "model": "lightgbm",
+    "skill": 0.2215,
+    "skill_change_without": {
+      "form": -0.028,
+      "career": -0.0196,
+      "season": -0.0029,
+      "context": -0.0021,
+      "opponent": -0.0012,
+      "team": 0.0007
+    }
+  },
+  "assists": {
+    "model": "lightgbm",
+    "skill": 0.1518,
+    "skill_change_without": {
+      "form": -0.0322,
+      "career": -0.0115,
+      "team": -0.0024,
+      "opponent": -0.0024,
+      "context": -0.0014,
+      "season": -0.0006
+    }
+  },
+  "yellow_card": {
+    "model": "logistic",
+    "skill": 0.0394,
+    "skill_change_without": {
+      "form": -0.0461,
+      "season": -0.0014,
+      "career": -0.0001,
+      "team": -0.0001,
+      "context": -0.0,
+      "opponent": 0.0
+    }
+  }
+}

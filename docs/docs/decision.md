@@ -2,6 +2,33 @@
 
 Each entry records a decision, why it was taken and what it changes. Newest first.
 
+## 2026-12-13 · Feature-group ablation: recent form carries the models
+ 
+**Context.** The 39 features are split into six groups: recent form (last 3, 5 and 10 matches, last match, days since the last match played), current season totals, career rates, team (Elo, recent goals), opponent (Elo, recent goals, Elo difference) and context (home, first rounds of the season). The production model of each target is retrained on the same folds without one group at a time (stage `ablation`, `reports/ablation.json`).
+ 
+**Result** (change in skill without each group, four test seasons).
+ 
+| Group | Plays | Goals | Assists | Yellow |
+|---|---|---|---|---|
+| all features (skill) | 51.3% | 22.2% | 15.2% | 3.9% |
+| form | −17.2 | −2.8 | −3.2 | −4.6 |
+| career | −0.1 | −2.0 | −1.2 | 0.0 |
+| season | −0.6 | −0.3 | −0.1 | −0.1 |
+| team | −0.1 | +0.1 | −0.2 | 0.0 |
+| opponent | 0.0 | −0.1 | −0.2 | 0.0 |
+| context | 0.0 | −0.2 | −0.1 | 0.0 |
+ 
+**Findings.**
+ 
+- Recent form carries every model: without it, whether a player plays loses a third of its skill, and the yellow card model falls below the constant.
+- Career rates matter only for goals and assists, where they separate scorers from the rest.
+- Team and opponent strength barely change the predictions (at most 0.2 points), although the Elo ratings rank the teams well. Per player, the noise of a single match hides the effect of the opponent.
+- Groups are removed one at a time, so groups that describe the same history (form, season, career) partly replace each other: a small drop means redundant, not useless.
+ 
+**Decision.** All features are kept: none makes the models worse, and the team and opponent context is needed later to explain the predictions to the user. The ablation is a pipeline stage, so it is repeated whenever the features change.
+ 
+**Consequences.** More gains are expected from new information about the player than from more team context: the playing position is the missing signal for goals, assists and cards.
+
 ## 2026-12-13 · Assists and cards: one model per target, chosen on the folds
  
 **Context.** The fantasy score also needs expected assists and the chance of a yellow and of a red card. The outcomes were already in the table, so the walk-forward evaluation was extended from two to five targets: yes/no targets (plays, yellow, red) are scored with the Brier score and the calibration error, counts (goals, assists) with the mean Poisson deviance.
