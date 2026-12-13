@@ -2,7 +2,46 @@
 
 Each entry records a decision, why it was taken and what it changes. Newest first.
 
+## 2026-12-13 · Elo hyperparameters
+
+**Context.** The team ratings follow the World Football Elo rules (home advantage, goal-difference multiplier), the Elo variant with the best predictive power for football in published comparisons. Three hyperparameters remain: K (how much each match moves the ratings), the home advantage and the regression towards the mean between seasons.
+
+**Experiment.** 18 DVC experiments (K 10–40, regression 0–0.5, home advantage 20–80), scored with the Brier score of the expected home result on 2,040 matches.
+
+**Decision.** K = 20, home advantage 30, regression 0.2: Brier 0.1479, 18.7% better than a constant forecast.
+
+- K = 20 is the value suggested in the literature and used by public club ratings. The error surface is flat between K 10–20 and regression 0.1–0.2 (differences below 0.0003, within noise) and gets worse with K above 30 or with regression 0 or 0.5.
+- The home advantage is the clearest effect: 80 points is 0.002 worse than the minimum, which is flat between 30 and 40. 30 is also the value implied by the data: the home side scores 0.542 on average, i.e. 400·log10(0.542/0.458) ≈ 30 points. It is far below the 100 points used for national teams and within the 40–73 points estimated for European club competitions.
+
+**Consequences.** Long-term team strength predicts match results better than recent form: the slow reaction of the ratings is a feature, not a defect. The score obtained is in line with published Elo forecasts for club football (mean squared error 0.147–0.150). The hyperparameters were chosen on the same matches used to report the score; the walk-forward evaluation of the models will tune them on past seasons only.
+
+**References.** Hvattum & Arntzen, *Using ELO ratings for match result prediction in association football*, International Journal of Forecasting 26(3), 2010. Lasek, Szlávik & Bhulai, *The predictive power of ranking systems in association football*, International Journal of Applied Pattern Recognition 1(1), 2013. *Match forecasts in UEFA club competitions: Elo ratings versus Transfermarkt valuations*, arXiv:2609.21674. World Football Elo Ratings, eloratings.net.
+
+## 2026-12-13 · Architecture: data pipeline and hexagonal application
+ 
+**Context.** The project has two parts with different needs. The offline part turns raw data into features, models and batch predictions, and must be reproducible step by step. The online part answers user requests (predictions, best lineup, auction prices) and must stay independent of where data and models are stored.
+ 
+**Decision.** The offline part follows the Cookiecutter Data Science layout: each step is a module in `mister/` (`dataset`, `clean`, `elo`, …) run as a DVC stage declared in `dvc.yaml`, with parameters in `params.yaml`. The online part follows a light hexagonal architecture: business rules in `mister/domain`, use cases and ports (abstract base classes) in `mister/application`, implementations in `mister/adapters` (inbound: API and MCP server; outbound: database, model store, data sources).
+ 
+**Consequences.** Knowledge needed by both parts lives in `mister/domain` and is imported by the pipeline too (for example the canonical team names). The application reads what the pipeline produces only through outbound adapters, so storage can change without touching the use cases.
+
 **Decision.** All match statistics from 2021/22 onwards (lineups, minutes, goals, assists, cards) come from the live source only. Team results before 2021/22 keep coming from the results dataset, used only to warm up the team ratings. The historical player source stays versioned and is used only for what the live source lacks or to check it: the previous-career history of players new to the league, static player attributes, and cross-source data-quality checks. Player matching becomes an enrichment step: an unmatched player loses only those extra attributes.
+
+## 2026-12-09 · Match history from a single source
+ 
+**Context.** The history came from one source and the current season from another, so players had to be matched across sources every season, and the historical source had paused its updates.
+ 
+**Spike** (notebook `1.3-vl-goal-api-history`). The live source covers every season of the training window with the same detail as the current one: complete rounds, full lineups with stable player keys, goals consistent with the final score, assists, cards and substitutions.
+ 
+**Decision.** All match statistics from 2021/22 onwards (lineups, minutes, goals, assists, cards) come from the live source only. Team results before 2021/22 keep coming from the results dataset, used only to warm up the team ratings. The historical player source stays versioned and is used only for what the live source lacks or to check it: the previous-career history of players new to the league, static player attributes, and cross-source data-quality checks. Player matching becomes an enrichment step: an unmatched player loses only those extra attributes.
+ 
+**Rationale.** With two sources, the model would be trained on statistics counted by one provider and fed at prediction time with statistics counted by another. Differences in definitions (what counts as an assist, how minutes are rounded) would create a training–serving skew that offline evaluation cannot detect, since it uses the training source too. A single source keeps training and serving consistent.
+ 
+**Constraints.** The history is downloaded once and incrementally: matches already on disk are skipped and each run stops below a daily request threshold, so the free quota is never exceeded. After the backfill, each round costs about a dozen requests.
+ 
+**Alternatives considered.** Keeping the historical source and querying the live source only for missing data: discarded because it saves only the one-off backfill while keeping cross-source matching and the training–serving skew. Player market value as a feature: discarded because it reflects transfer-market and budget dynamics more than on-pitch performance.
+ 
+**Open points.** Player role and age need an extra request per match: decided when features are built. Whether previous-career features improve predictions for newcomers is tested when features are built.
 
 ## 2026-12-08 · Data versioning: DVC with a private S3-compatible remote
  
@@ -30,7 +69,7 @@ Each entry records a decision, why it was taken and what it changes. Newest firs
 
 **Note.** At the time of this decision, Transfermarkt Datasets states that its updates are paused. The periodic check costs nothing when nothing changes and picks up new versions automatically if updates resume.
 
----
+
 
 ## 2026-12-07 · Model family: gradient boosted trees
 
@@ -40,7 +79,6 @@ Each entry records a decision, why it was taken and what it changes. Newest firs
 
 **To be validated in M2.** A moving-average baseline, a linear model and gradient boosted trees are compared on the same chronological splits.
 
----
 
 ## 2026-12-07 · PostgreSQL for operational data
 
@@ -54,7 +92,7 @@ Each entry records a decision, why it was taken and what it changes. Newest firs
 - The database runs as a container next to the application; deployment needs a hosted database.
 - No user data is stored: there are no user accounts, and squads and budgets are sent with each request and discarded after the answer.
 
----
+
 
 ## 2026-12-05 · Live data source: GOAL API instead of API-Football
 
@@ -73,7 +111,6 @@ Each entry records a decision, why it was taken and what it changes. Newest firs
 - Minutes played are reconstructed from lineups and substitutions.
 - **Terms of use:** GOAL API grants no license on the underlying data, and fantasy sports "may require additional licenses from the relevant rights holders". This is an academic, non-commercial project: the data is kept private and never redistributed, as stated in the Dataset Card.
 
----
 
 ## 2026-12-05 · Training window: the five-substitution era
 
@@ -83,7 +120,6 @@ Each entry records a decision, why it was taken and what it changes. Newest firs
 
 **Decision.** Train on the seasons from 2021/22 onwards. Older team results are used only to warm up the team strength ratings.
 
----
 
 ## 2026-12-05 · Process: milestone branches
 

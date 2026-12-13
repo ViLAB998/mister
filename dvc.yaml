@@ -13,3 +13,19 @@ stages:
     metrics:
       - reports/cleaning.json:
           cache: false
+
+  elo:
+    cmd: python -m mister.elo
+    deps:
+      - mister/elo.py
+      - mister/domain/teams.py
+      - data/interim/matches.parquet
+      - data/interim/results_history.parquet
+    params:
+      - elo
+    outs:
+      - data/interim/team_elo.parquet
+      - data/interim/team_ratings.parquet
+    metrics:
+      - reports/elo.json:
+          cache: false
