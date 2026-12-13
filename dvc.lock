@@ -90,8 +90,8 @@ stages:
       size: 75803
     - path: mister/snapshot.py
       hash: md5
-      md5: 80c07d10b5a66fd5ac5cde7b2d90aefa
-      size: 9011
+      md5: 02266aadbcd84e80107450b302aef991
+      size: 9013
     params:
       params.yaml:
         snapshots:
@@ -109,3 +109,35 @@ stages:
       hash: md5
       md5: cf015ec186c0550bd9f9ee85cab90616
       size: 170
+  features:
+    cmd: python -m mister.features
+    deps:
+    - path: data/interim/matches.parquet
+      hash: md5
+      md5: ded19a561833f2e23f6b6b6220fccba9
+      size: 75803
+    - path: data/interim/player_snapshots.parquet
+      hash: md5
+      md5: 3c4d29184cf1a9cb6f3589b45e70a443
+      size: 3550340
+    - path: data/interim/team_elo.parquet
+      hash: md5
+      md5: 60f274768b320fa5ed13be7be1d3e0ab
+      size: 126162
+    - path: mister/features.py
+      hash: md5
+      md5: 64d260f2d771de99611f5bb32a1e5c9e
+      size: 4501
+    - path: mister/snapshot.py
+      hash: md5
+      md5: 02266aadbcd84e80107450b302aef991
+      size: 9013
+    outs:
+    - path: data/processed/features.parquet
+      hash: md5
+      md5: 0020b2b68593821fbad0e3a3ac9f901b
+      size: 3759517
+    - path: reports/features.json
+      hash: md5
+      md5: cb6aeaa0db2989552575445ea81f463e
+      size: 1251
