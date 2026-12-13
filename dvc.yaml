@@ -83,3 +83,24 @@ stages:
     metrics:
       - reports/ablation.json:
           cache: false
+
+  train:
+    cmd: python -m mister.modeling.train
+    deps:
+      - mister/modeling/train.py
+      - mister/modeling/evaluate.py
+      - mister/features.py
+      - data/processed/features.parquet
+      - reports/evaluation.json
+    params:
+      - lightgbm
+      - registry
+    outs:
+      - models/played.joblib
+      - models/goals.joblib
+      - models/assists.joblib
+      - models/yellow_card.joblib
+      - models/sent_off.joblib
+    metrics:
+      - reports/train.json:
+          cache: false

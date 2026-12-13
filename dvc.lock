@@ -127,8 +127,8 @@ stages:
       size: 126162
     - path: mister/features.py
       hash: md5
-      md5: c4c262fa98bf17746191cd485ca5015c
-      size: 5053
+      md5: be2e298cafc7941df9bb29629e3186f0
+      size: 5054
     - path: mister/snapshot.py
       hash: md5
       md5: 224e05f74eeec59a90686d23a95c2582
@@ -151,12 +151,12 @@ stages:
       size: 3909196
     - path: mister/features.py
       hash: md5
-      md5: c4c262fa98bf17746191cd485ca5015c
-      size: 5053
+      md5: be2e298cafc7941df9bb29629e3186f0
+      size: 5054
     - path: mister/modeling/evaluate.py
       hash: md5
-      md5: aadfb476a7c0acbf6dc47c4d5215fad6
-      size: 11983
+      md5: b99f5a98eee400fb3ebf1b521598fefc
+      size: 11985
     params:
       params.yaml:
         evaluation:
@@ -184,16 +184,16 @@ stages:
       size: 3909196
     - path: mister/features.py
       hash: md5
-      md5: c4c262fa98bf17746191cd485ca5015c
-      size: 5053
+      md5: be2e298cafc7941df9bb29629e3186f0
+      size: 5054
     - path: mister/modeling/ablation.py
       hash: md5
-      md5: 07b8f520bf57c331ffd18814957c2296
-      size: 4617
+      md5: c21c780d1c9395b05493400600050394
+      size: 4619
     - path: mister/modeling/evaluate.py
       hash: md5
-      md5: aadfb476a7c0acbf6dc47c4d5215fad6
-      size: 11983
+      md5: b99f5a98eee400fb3ebf1b521598fefc
+      size: 11985
     params:
       params.yaml:
         evaluation:
@@ -212,3 +212,63 @@ stages:
       hash: md5
       md5: 7047fb5c53ad789cabd6d885c0f3d7b4
       size: 1043
+  train:
+    cmd: python -m mister.modeling.train
+    deps:
+    - path: data/processed/features.parquet
+      hash: md5
+      md5: 2397995df7495032bf7498f680f56f0e
+      size: 3909196
+    - path: mister/features.py
+      hash: md5
+      md5: be2e298cafc7941df9bb29629e3186f0
+      size: 5054
+    - path: mister/modeling/evaluate.py
+      hash: md5
+      md5: b99f5a98eee400fb3ebf1b521598fefc
+      size: 11985
+    - path: mister/modeling/train.py
+      hash: md5
+      md5: 1723294cab5f1c6d9aeae5135ad2b087
+      size: 5661
+    - path: reports/evaluation.json
+      hash: md5
+      md5: f88f109f71c82e17e878adc7dea576f4
+      size: 2045
+    params:
+      params.yaml:
+        lightgbm:
+          n_estimators: 300
+          learning_rate: 0.05
+          num_leaves: 31
+          min_child_samples: 100
+          subsample: 0.8
+          subsample_freq: 1
+          colsample_bytree: 0.8
+        registry:
+          skill_tolerance: 0.005
+    outs:
+    - path: models/assists.joblib
+      hash: md5
+      md5: 1c4ab32720e69398c08a496fb365478a
+      size: 1053952
+    - path: models/goals.joblib
+      hash: md5
+      md5: cc311e4e86a867f56305498820509b78
+      size: 1056670
+    - path: models/played.joblib
+      hash: md5
+      md5: 8f52503742d3f2c528d484ea2040fbc9
+      size: 1058982
+    - path: models/sent_off.joblib
+      hash: md5
+      md5: 48fb0ff7d4baa6a09224b8f6904278ed
+      size: 335
+    - path: models/yellow_card.joblib
+      hash: md5
+      md5: 5bc3ce1341774521afb0f0e797f168d1
+      size: 5459
+    - path: reports/train.json
+      hash: md5
+      md5: ebdb7fbfb6df9085e293efa98fb50451
+      size: 1411
