@@ -65,30 +65,32 @@ class Constant(Model):
         return np.full(len(test), self.value)
 
 
-class RecentPlayed(Model):
+class RecentShare(Model):
     name = "recent_form"
 
-    def fit(self, train: pd.DataFrame, target: str) -> "RecentPlayed":
+    def fit(self, train: pd.DataFrame, target: str) -> "RecentShare":
+        self.column = f"{target}_last10"
         return self
 
     def predict(self, test: pd.DataFrame) -> np.ndarray:
-        return test["played_last10"].fillna(0).to_numpy()
+        return test[self.column].fillna(0).to_numpy()
 
 
-class GoalRate(Model):
+class CareerRate(Model):
     name = "rate_x_minutes"
     prior_minutes = 900
 
-    def fit(self, train: pd.DataFrame, target: str) -> "GoalRate":
+    def fit(self, train: pd.DataFrame, target: str) -> "CareerRate":
         played = train[train["minutes"] > 0]
-        self.average_rate = float(played["goals"].sum() / played["minutes"].sum() * 90)
+        self.target = target
+        self.average_rate = float(played[target].sum() / played["minutes"].sum() * 90)
         return self
 
     def rate(self, test: pd.DataFrame) -> pd.Series:
         minutes = test["career_minutes"].fillna(0)
-        goals = test["career_goals"].fillna(0)
-        prior_goals = self.average_rate * self.prior_minutes / 90
-        return (goals + prior_goals) / (minutes + self.prior_minutes) * 90
+        events = test[f"career_{self.target}"].fillna(0)
+        prior_events = self.average_rate * self.prior_minutes / 90
+        return (events + prior_events) / (minutes + self.prior_minutes) * 90
 
     def predict(self, test: pd.DataFrame) -> np.ndarray:
         minutes = test["minutes_last10"].fillna(0)
@@ -96,6 +98,17 @@ class GoalRate(Model):
 
     def hyperparameters(self) -> dict:
         return {"prior_minutes": self.prior_minutes}
+
+
+class PlayedRate(Model):
+    name = "rate_x_played"
+
+    def fit(self, train: pd.DataFrame, target: str) -> "PlayedRate":
+        self.rate = float(train.loc[train["played"].astype(bool), target].astype(float).mean())
+        return self
+
+    def predict(self, test: pd.DataFrame) -> np.ndarray:
+        return (self.rate * test["played_last10"].fillna(0)).to_numpy()
 
 
 class Learned(Model):
@@ -135,7 +148,7 @@ class Poisson(Learned):
         return linear(PoissonRegressor(alpha=1e-4, max_iter=1000))
 
 
-class BoostingPlayed(Learned):
+class BoostingBinary(Learned):
     name = "lightgbm"
 
     def build(self):
@@ -145,7 +158,7 @@ class BoostingPlayed(Learned):
         return self.params.lightgbm
 
 
-class BoostingGoals(Learned):
+class BoostingCount(Learned):
     name = "lightgbm"
 
     def build(self):
@@ -157,10 +170,20 @@ class BoostingGoals(Learned):
         return self.params.lightgbm
 
 
+BINARY_TARGETS = ["played", "yellow_card", "sent_off"]
+METRICS = {"binary": "brier", "count": "poisson_deviance"}
+
 MODELS = {
-    "played": [Constant, RecentPlayed, Logistic, BoostingPlayed],
-    "goals": [Constant, GoalRate, Poisson, BoostingGoals],
+    "played": [Constant, RecentShare, Logistic, BoostingBinary],
+    "goals": [Constant, CareerRate, Poisson, BoostingCount],
+    "assists": [Constant, CareerRate, Poisson, BoostingCount],
+    "yellow_card": [Constant, PlayedRate, Logistic, BoostingBinary],
+    "sent_off": [Constant, PlayedRate, Logistic, BoostingBinary],
 }
+
+
+def is_binary(target: str) -> bool:
+    return target in BINARY_TARGETS
 
 
 def folds(seasons: list[int], params: EvaluationParams) -> list[tuple[list[int], int]]:
@@ -173,7 +196,7 @@ def folds(seasons: list[int], params: EvaluationParams) -> list[tuple[list[int],
 
 
 def score(target: str, y_true: np.ndarray, y_pred: np.ndarray) -> float:
-    if target == "played":
+    if is_binary(target):
         return float(brier_score_loss(y_true.astype(int), np.clip(y_pred, 0, 1)))
     return float(mean_poisson_deviance(y_true, np.maximum(y_pred, MIN_RATE)))
 
@@ -209,7 +232,7 @@ def evaluate(table: pd.DataFrame, params: EvaluationParams) -> pd.DataFrame:
                         "score": value,
                         "skill": 1 - value / reference,
                         "calibration_error": (
-                            calibration_error(y_true, y_pred) if target == "played" else np.nan
+                            calibration_error(y_true, y_pred) if is_binary(target) else np.nan
                         ),
                         "hyperparameters": model.hyperparameters(),
                     }
@@ -226,9 +249,9 @@ def setup_mlflow(root: Path = PROJ_ROOT) -> None:
 
 
 def fold_metrics(target: str, fold) -> dict:
-    metric = {"played": "brier", "goals": "poisson_deviance"}[target]
+    metric = METRICS["binary" if is_binary(target) else "count"]
     values = {metric: fold.score, "skill": fold.skill}
-    if target == "played":
+    if is_binary(target):
         values["calibration_error"] = fold.calibration_error
     return values
 
@@ -268,7 +291,7 @@ def report(results: pd.DataFrame) -> dict:
     output = {}
     for (target, model), row in summary.iterrows():
         values = {"score": round(float(row.score), 5), "skill": round(float(row.skill), 4)}
-        if target == "played":
+        if is_binary(target):
             values["calibration_error"] = round(float(row.calibration_error), 4)
         output.setdefault(target, {})[model] = values
     return output
@@ -303,7 +326,7 @@ def main(
     for target, models in summary.items():
         for model, values in models.items():
             logger.info(
-                f"{target:6} {model:15} score {values['score']:.5f} skill {values['skill']:.3f}"
+                f"{target:11} {model:15} score {values['score']:.5f} skill {values['skill']:.3f}"
             )
     logger.success(f"Walk-forward evaluation on {results['test_season'].nunique()} test seasons")
 
