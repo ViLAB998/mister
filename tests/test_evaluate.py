@@ -6,10 +6,15 @@ import pandas as pd
 import pytest
 
 from mister.modeling.evaluate import (
+    BoostingGoals,
+    BoostingPlayed,
     Constant,
     EvaluationParams,
     GoalRate,
+    Logistic,
+    Poisson,
     RecentPlayed,
+    calibration_error,
     evaluate,
     folds,
     load_params,
@@ -22,7 +27,6 @@ from mister.modeling.evaluate import (
 
 
 def make_table(seasons=(2021, 2022, 2023), rows_per_season=200, seed=0):
-    """Synthetic feature table where recent form drives playing and minutes drive goals."""
     rng = np.random.default_rng(seed)
     parts = []
     for season in seasons:
@@ -39,7 +43,8 @@ def make_table(seasons=(2021, 2022, 2023), rows_per_season=200, seed=0):
                     "played_last10": form,
                     "minutes_last10": form * 80,
                     "career_minutes": np.where(no_minutes, 0, 3000),
-                    "career_goals_per90": np.where(no_minutes, np.nan, rate),
+                    "career_goals": np.where(no_minutes, 0, np.round(rate * 3000 / 90)),
+                    "career_goals_per90": np.where(no_minutes, 0, rate * 3000 / 3900),
                     "played": played,
                     "minutes": minutes,
                     "goals": goals,
@@ -81,7 +86,7 @@ def test_goal_rate_is_shrunk_towards_the_average():
     players = pd.DataFrame(
         {
             "career_minutes": [0, 10, 1800, 9000],
-            "career_goals_per90": [np.nan, 9.0, 0.5, 0.4],
+            "career_goals": [0, 1, 10, 40],
             "minutes_last10": [90, 90, 90, 90],
         }
     )
@@ -103,6 +108,43 @@ def test_baselines_beat_the_constant_on_informative_data():
     assert summary["goals"]["rate_x_minutes"]["skill"] > 0
 
 
+@pytest.mark.parametrize(
+    ("model_class", "target"),
+    [
+        (Logistic, "played"),
+        (BoostingPlayed, "played"),
+        (Poisson, "goals"),
+        (BoostingGoals, "goals"),
+    ],
+)
+def test_learned_models_beat_the_constant(model_class, target):
+    train = make_table(seasons=(2021, 2022), rows_per_season=1000, seed=1)
+    test = make_table(seasons=(2023,), rows_per_season=1000, seed=2)
+    params = EvaluationParams(lightgbm={"n_estimators": 50, "min_child_samples": 20})
+
+    model = model_class(params).fit(train, target)
+    prediction = model.predict(test)
+    constant = Constant().fit(train, target).predict(test)
+
+    assert model.features == [
+        "played_last10",
+        "minutes_last10",
+        "career_goals_per90",
+    ]
+    assert score(target, test[target].to_numpy(), prediction) < score(
+        target, test[target].to_numpy(), constant
+    )
+    if target == "played":
+        assert ((prediction >= 0) & (prediction <= 1)).all()
+
+
+def test_calibration_error():
+    y_true = np.array([1, 1, 0, 0])
+    assert calibration_error(y_true, np.array([1.0, 1.0, 0.0, 0.0])) == 0
+    assert calibration_error(y_true, np.full(4, 0.5)) == 0
+    assert calibration_error(y_true, np.array([0.9, 0.9, 0.9, 0.9])) == pytest.approx(0.4)
+
+
 def test_runs_are_logged_to_mlflow(tmp_path, monkeypatch):
     monkeypatch.delenv("MLFLOW_TRACKING_URI", raising=False)
     setup_mlflow(root=tmp_path)
@@ -114,16 +156,23 @@ def test_runs_are_logged_to_mlflow(tmp_path, monkeypatch):
 
     runs = mlflow.search_runs(experiment_names=["walk-forward"])
     parents = runs[runs["tags.mlflow.parentRunId"].isna()]
-    assert len(parents) == 4  # 2 targets x 2 models
-    assert len(runs) == 4 + 4 * 2  # plus one nested run per fold
+    assert len(parents) == 8
+    assert len(runs) == 8 + 8 * 2
+    boosting = parents[parents["tags.model"] == "lightgbm"].iloc[0]
+    assert boosting["params.learning_rate"] == "0.05"
     assert (tmp_path / "mlflow.db").exists()
 
 
 def test_load_params(tmp_path):
     path = tmp_path / "params.yaml"
-    path.write_text("evaluation:\n  first_test_season: 2023\n", encoding="utf-8")
+    path.write_text(
+        "evaluation:\n  first_test_season: 2023\nlightgbm:\n  n_estimators: 50\n",
+        encoding="utf-8",
+    )
 
-    assert load_params(path) == EvaluationParams(first_test_season=2023)
+    params = load_params(path)
+    assert params.first_test_season == 2023
+    assert params.lightgbm == {"n_estimators": 50}
     assert load_params(tmp_path / "missing.yaml") == EvaluationParams()
 
 
@@ -139,4 +188,5 @@ def test_main_writes_the_report(tmp_path):
 
     summary = json.loads((tmp_path / "evaluation.json").read_text(encoding="utf-8"))
     assert set(summary) == {"played", "goals"}
-    assert set(summary["goals"]) == {"constant", "rate_x_minutes"}
+    assert set(summary["goals"]) == {"constant", "rate_x_minutes", "poisson", "lightgbm"}
+    assert "calibration_error" in summary["played"]["logistic"]

@@ -2,6 +2,30 @@
 
 Each entry records a decision, why it was taken and what it changes. Newest first.
 
+## 2026-12-13 · First models: linear and gradient boosted trees, with stable features
+ 
+**Context.** The plan of 07/12 required a baseline, a linear model and gradient boosted trees on the same folds. The first runs exposed two problems. Career totals (minutes, matches, goals, assists) grow every season, so the test season always lies outside the range seen in training; with them, the calibration error of the logistic model rose from about 0.02 to 0.11 in a simulation. And the per-90 career rates of players with very few minutes reached 45 assists and 22.5 goals per 90: the Poisson regression turned them into predictions up to 20,035 goals in the 2024 fold and was 144% worse than the constant (notebook `2.1-vl-poisson-diagnosis`).
+ 
+**Decision.**
+ 
+- Career totals stay in the table for the baselines and the analysis, but are not model features.
+- Per-90 career rates are shrunk toward zero with 900 phantom minutes, `total / (minutes + 900) * 90`, and are 0 for players who never played. The prior is `snapshots.rate_prior_minutes` in `params.yaml`.
+- Models: logistic regression and Poisson regression (median imputation with missing-value indicators, standardization), and LightGBM with a binary and a Poisson objective. The LightGBM hyperparameters are in `params.yaml` and logged to MLflow; they are not tuned yet.
+- Whether a player plays is also scored with the expected calibration error (10 bins), because its probability feeds the expected points directly.
+ 
+**Result** (four test seasons, 2022/23–2025/26).
+ 
+| Target | Model | Score | Skill | Calibration error |
+|---|---|---|---|---|
+| plays | recent form | 0.1553 | 38.0% | 0.057 |
+| plays | logistic | 0.1239 | 50.5% | 0.009 |
+| plays | LightGBM | 0.1218 | 51.3% | 0.010 |
+| goals | rate × minutes | 0.2116 | 18.9% | – |
+| goals | Poisson | 0.2079 | 20.4% | – |
+| goals | LightGBM | 0.2033 | 22.2% | – |
+ 
+**Consequences.** LightGBM is the best model for both targets and goes forward, confirming the choice of 07/12; the linear models stay as a reference. The gap to the linear models is small (0.8 points of skill for playing, 1.8 for goals), so tuning is expected to bring little. The model for playing needs no separate calibration step for now.
+
 ## 2026-12-13 · Evaluation protocol and experiment tracking
  
 **Context.** The models predict the future from the past, so a random split would let them learn from matches played after the ones they predict. The two targets are a yes/no event (whether a player plays) and a count that is zero most of the time (goals).

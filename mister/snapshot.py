@@ -3,7 +3,6 @@ import json
 from pathlib import Path
 
 from loguru import logger
-import numpy as np
 import pandas as pd
 import typer
 import yaml
@@ -29,13 +28,10 @@ FORM_COLUMNS = ["started", "played", "minutes", "goals", "assists", "yellow_card
 class SnapshotParams:
     roster_window: int = 10
     form_windows: list[int] = field(default_factory=lambda: [3, 5, 10])
-
-
-# ---------------------------------------------------------------- rosters
+    rate_prior_minutes: int = 900
 
 
 def team_matches(matches: pd.DataFrame) -> pd.DataFrame:
-    """One row per team per match, numbered in time order within each team."""
     sides = []
     for side, other in (("home", "away"), ("away", "home")):
         sides.append(
@@ -57,7 +53,6 @@ def team_matches(matches: pd.DataFrame) -> pd.DataFrame:
 
 
 def listings(appearances: pd.DataFrame, team: pd.DataFrame) -> pd.DataFrame:
-    """Matchday squad listings with their outcomes and the team match number."""
     listed = appearances.assign(listed=True)[
         ["match_id", "team_id", "player_key", "player_name", *OUTCOMES]
     ]
@@ -65,14 +60,12 @@ def listings(appearances: pd.DataFrame, team: pd.DataFrame) -> pd.DataFrame:
 
 
 def rosters(listed: pd.DataFrame, team: pd.DataFrame, window: int) -> pd.DataFrame:
-    """Team, match and player of every roster row, computed point-in-time."""
     base = listed[["team_id", "team_match", "player_key"]]
     candidates = pd.concat(
         base.assign(team_match=base["team_match"] + offset) for offset in range(1, window + 1)
     ).drop_duplicates()
     candidates = candidates.merge(team, on=["team_id", "team_match"])
 
-    # drop players whose latest listing before the match is with another team
     previous = listed[["kickoff_utc", "player_key", "team_id"]].rename(
         columns={"team_id": "last_team_id"}
     )
@@ -88,7 +81,6 @@ def rosters(listed: pd.DataFrame, team: pd.DataFrame, window: int) -> pd.DataFra
 
 
 def with_outcomes(roster: pd.DataFrame, listed: pd.DataFrame) -> pd.DataFrame:
-    """Roster rows with what happened in the match; players not called up get zeros."""
     outcomes = listed[["match_id", "player_key", "player_name", *OUTCOMES]]
     rows = roster.merge(outcomes, on=["match_id", "player_key"], how="left")
     for column in OUTCOMES:
@@ -100,11 +92,9 @@ def with_outcomes(roster: pd.DataFrame, listed: pd.DataFrame) -> pd.DataFrame:
     return rows
 
 
-# ---------------------------------------------------------------- features
-
-
-def add_features(history: pd.DataFrame, windows: list[int]) -> pd.DataFrame:
-    """Features of every row computed from the earlier rows of the same player."""
+def add_features(
+    history: pd.DataFrame, windows: list[int], prior_minutes: int = 900
+) -> pd.DataFrame:
     history = history.sort_values(["player_key", "kickoff_utc", "match_id"], ignore_index=True)
     by_player = history.groupby("player_key", sort=False)
     numeric = history[FORM_COLUMNS].astype(float)
@@ -136,13 +126,10 @@ def add_features(history: pd.DataFrame, windows: list[int]) -> pd.DataFrame:
     career_goals = by_player["goals"].cumsum() - history["goals"]
     career_assists = by_player["assists"].cumsum() - history["assists"]
     features["career_minutes"] = career_minutes.astype(float)
-    with np.errstate(divide="ignore", invalid="ignore"):
-        features["career_goals_per90"] = np.where(
-            career_minutes > 0, career_goals / career_minutes * 90, np.nan
-        )
-        features["career_assists_per90"] = np.where(
-            career_minutes > 0, career_assists / career_minutes * 90, np.nan
-        )
+    features["career_goals"] = career_goals.astype(float)
+    features["career_assists"] = career_assists.astype(float)
+    features["career_goals_per90"] = career_goals / (career_minutes + prior_minutes) * 90
+    features["career_assists_per90"] = career_assists / (career_minutes + prior_minutes) * 90
 
     last_played = history["kickoff_utc"].where(history["played"])
     last_played = last_played.groupby(history["player_key"], sort=False).shift(1)
@@ -160,13 +147,12 @@ def build_snapshots(
     roster = with_outcomes(rosters(listed, team, params.roster_window), listed)
     roster["in_roster"] = True
 
-    # the history also holds the listings of players not yet in the roster (first call-ups)
     keys = ["match_id", "player_key"]
     first_listings = listed.merge(roster[keys], on=keys, how="left", indicator=True)
     first_listings = first_listings[first_listings["_merge"] == "left_only"].drop(columns="_merge")
     history = pd.concat([roster, first_listings.assign(in_roster=False)], ignore_index=True)
 
-    snapshots = add_features(history, params.form_windows)
+    snapshots = add_features(history, params.form_windows, params.rate_prior_minutes)
     snapshots = snapshots[snapshots["in_roster"]].drop(columns=["in_roster", "team_match"])
     names = listed.sort_values("kickoff_utc").groupby("player_key")["player_name"].last()
     snapshots["player_name"] = snapshots["player_key"].map(names)

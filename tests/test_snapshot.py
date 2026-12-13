@@ -15,7 +15,6 @@ from mister.snapshot import (
 
 
 def schedule(n, teams=("A", "B")):
-    """n matches between two teams, one week apart, alternating home side."""
     rows = []
     for i in range(n):
         home, away = (teams[0], teams[1]) if i % 2 == 0 else (teams[1], teams[0])
@@ -52,9 +51,6 @@ def snapshot(rows, match, player):
     return rows[(rows["match_id"] == match) & (rows["player_key"] == player)].iloc[0]
 
 
-# ---------------------------------------------------------------- rosters
-
-
 def test_team_matches_are_numbered_per_team():
     team = team_matches(schedule(3))
 
@@ -87,9 +83,6 @@ def test_roster_drops_a_player_listed_by_another_team():
     }
 
 
-# ---------------------------------------------------------------- snapshots
-
-
 def test_players_not_called_up_stay_in_the_roster_with_zero_outcomes():
     appearances = pd.DataFrame(
         [
@@ -103,7 +96,7 @@ def test_players_not_called_up_stay_in_the_roster_with_zero_outcomes():
     p2 = snapshot(rows, "m1", "p2")
     assert (p2["listed"], p2["played"], p2["minutes"]) == (False, False, 0)
     assert p2["player_name"] == "Player p2"
-    assert "m0" not in set(rows["match_id"])  # first listings are not roster rows
+    assert "m0" not in set(rows["match_id"])
 
 
 def test_features_use_earlier_matches_only():
@@ -118,19 +111,18 @@ def test_features_use_earlier_matches_only():
     rows = build_snapshots(schedule(4), appearances, SnapshotParams(form_windows=[2]))
 
     m3 = snapshot(rows, "m3", "p1")
-    assert m3["goals"] == 5  # target of the match
-    assert m3["goals_last2"] == pytest.approx(0.5)  # m1 and m2 only
+    assert m3["goals"] == 5
+    assert m3["goals_last2"] == pytest.approx(0.5)
     assert m3["started_last2"] == pytest.approx(0.5)
     assert m3["history_matches"] == 3
     assert m3["last_started"] == 1.0
     assert m3["career_minutes"] == 180
-    assert m3["career_goals_per90"] == pytest.approx(1.5)
+    assert m3["career_goals"] == 3
+    assert m3["career_goals_per90"] == pytest.approx(3 / (180 + 900) * 90)
 
 
 def test_season_totals_restart_each_season():
-    appearances = pd.DataFrame(
-        [appearance(f"m{i}", "A", "p1", goals=1) for i in range(4)]  # seasons: m0-m1, m2-m3
-    )
+    appearances = pd.DataFrame([appearance(f"m{i}", "A", "p1", goals=1) for i in range(4)])
     rows = build_snapshots(schedule(4), appearances, SnapshotParams())
 
     assert snapshot(rows, "m1", "p1")["season_goals"] == 1
@@ -162,9 +154,6 @@ def test_sending_off_is_visible_in_the_next_match():
     assert snapshot(rows, "m1", "p1")["days_since_played"] == 7
 
 
-# ---------------------------------------------------------------- stage
-
-
 def test_load_params(tmp_path):
     path = tmp_path / "params.yaml"
     path.write_text("snapshots:\n  roster_window: 5\n  form_windows: [2, 4]\n", encoding="utf-8")
@@ -190,6 +179,6 @@ def test_main_writes_snapshots_and_report(tmp_path):
 
     rows = pd.read_parquet(tmp_path / "player_snapshots.parquet")
     report = json.loads((tmp_path / "snapshots.json").read_text(encoding="utf-8"))
-    assert len(rows) == 6  # p1: m1-m3, p2: m1-m3
+    assert len(rows) == 6
     assert report["share_played_when_listed"] == 1.0
-    assert report["share_listed"] == pytest.approx(4 / 6, abs=1e-4)  # p2 not listed in m1 and m3
+    assert report["share_listed"] == pytest.approx(4 / 6, abs=1e-4)

@@ -1,6 +1,6 @@
 {
   "rows": 126152,
-  "features": 41,
+  "features": 39,
   "feature_names": [
     "home",
     "started_last3",
@@ -21,7 +21,6 @@
     "goals_last10",
     "assists_last10",
     "yellow_card_last10",
-    "history_matches",
     "last_started",
     "last_minutes",
     "last_sent_off",
@@ -30,7 +29,6 @@
     "season_goals",
     "season_assists",
     "season_yellow_card",
-    "career_minutes",
     "career_goals_per90",
     "career_assists_per90",
     "days_since_played",
@@ -45,10 +43,10 @@
     "new_season"
   ],
   "most_missing": {
-    "career_goals_per90": 0.145,
-    "career_assists_per90": 0.145,
     "days_since_played": 0.1412,
     "opponent_goals_for_recent": 0.0016,
-    "opponent_goals_against_recent": 0.0016
+    "opponent_goals_against_recent": 0.0016,
+    "home": 0.0,
+    "started_last3": 0.0
   }
 }
