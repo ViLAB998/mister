@@ -5,7 +5,9 @@ import pytest
 
 from mister.adapters.outbound.goal_api import RoundStatus
 from mister.dataset import (
+    download_next_round,
     download_season,
+    next_round,
     rounds_to_download,
     season_code,
     season_dir,
@@ -123,3 +125,36 @@ def test_download_season_skips_complete_closed_seasons_without_requests(tmp_path
 
     assert download_season(client, 2021, tmp_path, 900, TODAY)
     assert client.requests_made == 0
+
+
+def test_next_round_skips_rounds_with_a_postponed_match():
+    status = {
+        1: RoundStatus(finished=["a", "b"], pending=["c"]),
+        2: RoundStatus(finished=["d"], pending=["e", "f"]),
+        3: RoundStatus(pending=["g", "h", "i"]),
+    }
+
+    assert next_round(status) == 2
+    assert next_round({1: RoundStatus(finished=["a"])}) is None
+
+
+def test_download_next_round_saves_the_pending_fixtures(tmp_path):
+    fixtures = fixtures_for([14, 15]) + [
+        {"id": f"16-{i}", "matchRound": "16", "matchStatus": "SCHEDULED"} for i in range(3)
+    ]
+    client = FakeClient(fixtures)
+    dest = tmp_path / "fixtures" / "next_round.json"
+
+    assert download_next_round(client, 2026, dest) == 16
+    saved = json.loads(dest.read_text(encoding="utf-8"))
+    assert saved["season"] == 2026 and saved["round"] == 16
+    assert [fixture["id"] for fixture in saved["fixtures"]] == ["16-0", "16-1", "16-2"]
+    assert client.listed == [(date(2026, 7, 1), date(2027, 6, 30))]
+    assert client.requests_made == 4
+
+
+def test_download_next_round_at_the_end_of_the_season(tmp_path):
+    dest = tmp_path / "next_round.json"
+
+    assert download_next_round(FakeClient(fixtures_for([37, 38])), 2025, dest) is None
+    assert not dest.exists()
