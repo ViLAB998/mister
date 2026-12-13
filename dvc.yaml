@@ -43,3 +43,17 @@ stages:
     metrics:
       - reports/snapshots.json:
           cache: false
+
+  features:
+    cmd: python -m mister.features
+    deps:
+      - mister/features.py
+      - mister/snapshot.py
+      - data/interim/player_snapshots.parquet
+      - data/interim/matches.parquet
+      - data/interim/team_elo.parquet
+    outs:
+      - data/processed/features.parquet
+    metrics:
+      - reports/features.json:
+          cache: false
