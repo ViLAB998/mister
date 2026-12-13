@@ -15,8 +15,8 @@ stages:
       nfiles: 204
     - path: mister/clean.py
       hash: md5
-      md5: 63eb57a374f5372b58d2b84887a5a619
-      size: 14309
+      md5: f00640371d445a8a743f65bcaf3365ab
+      size: 13927
     outs:
     - path: data/interim/appearances.parquet
       hash: md5
@@ -51,29 +51,29 @@ stages:
       size: 16147
     - path: mister/domain/teams.py
       hash: md5
-      md5: 77d242952b067df63ffd53dd76ca1f41
-      size: 236
+      md5: 08394c3376323c8c105497d69acc6054
+      size: 225
     - path: mister/elo.py
       hash: md5
-      md5: 5126662c2c355e82421654e258818f6a
-      size: 8410
+      md5: 2819029241098b4e0adb72880784f207
+      size: 8190
     params:
       params.yaml:
         elo:
           k: 20
-          home_advantage: 60
+          home_advantage: 30
           initial: 1500
           season_regression: 0.2
     outs:
     - path: data/interim/team_elo.parquet
       hash: md5
-      md5: 2a6864d23c175c1b5f4fbff1be99a87d
+      md5: 60f274768b320fa5ed13be7be1d3e0ab
       size: 126162
     - path: data/interim/team_ratings.parquet
       hash: md5
-      md5: fc1cbb65c24579594f5a37208ee13010
-      size: 3717
+      md5: 25378a6a1998f06f318d983a833d71cb
+      size: 3715
     - path: reports/elo.json
       hash: md5
-      md5: 531bdaf6951b80a7895a5e0ef7b52526
+      md5: 6e5c27c51921c63f959e6026bb1b165e
       size: 103
