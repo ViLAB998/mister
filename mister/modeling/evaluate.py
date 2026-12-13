@@ -47,8 +47,9 @@ class EvaluationParams:
 class Model:
     name = "model"
 
-    def __init__(self, params: EvaluationParams | None = None):
+    def __init__(self, params: EvaluationParams | None = None, drop: list[str] = ()):
         self.params = params or EvaluationParams()
+        self.drop = set(drop)
 
     def hyperparameters(self) -> dict:
         return {}
@@ -116,7 +117,7 @@ class Learned(Model):
         raise NotImplementedError
 
     def fit(self, train: pd.DataFrame, target: str) -> "Learned":
-        self.features = feature_columns(train)
+        self.features = [column for column in feature_columns(train) if column not in self.drop]
         self.estimator = self.build()
         self.estimator.fit(train[self.features].astype(float), train[target].astype(float))
         return self
@@ -240,12 +241,12 @@ def evaluate(table: pd.DataFrame, params: EvaluationParams) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def setup_mlflow(root: Path = PROJ_ROOT) -> None:
+def setup_mlflow(root: Path = PROJ_ROOT, experiment: str = EXPERIMENT) -> None:
     default = f"sqlite:///{(root / 'mlflow.db').as_posix()}"
     mlflow.set_tracking_uri(os.getenv("MLFLOW_TRACKING_URI", default))
-    if mlflow.get_experiment_by_name(EXPERIMENT) is None:
-        mlflow.create_experiment(EXPERIMENT, artifact_location=(root / "mlruns").as_uri())
-    mlflow.set_experiment(EXPERIMENT)
+    if mlflow.get_experiment_by_name(experiment) is None:
+        mlflow.create_experiment(experiment, artifact_location=(root / "mlruns").as_uri())
+    mlflow.set_experiment(experiment)
 
 
 def fold_metrics(target: str, fold) -> dict:

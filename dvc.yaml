@@ -70,3 +70,16 @@ stages:
     metrics:
       - reports/evaluation.json:
           cache: false
+  ablation:
+    cmd: python -m mister.modeling.ablation
+    deps:
+      - mister/modeling/ablation.py
+      - mister/modeling/evaluate.py
+      - mister/features.py
+      - data/processed/features.parquet
+    params:
+      - evaluation
+      - lightgbm
+    metrics:
+      - reports/ablation.json:
+          cache: false
