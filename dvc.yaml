@@ -104,3 +104,24 @@ stages:
     metrics:
       - reports/train.json:
           cache: false
+
+  predict:
+    cmd: python -m mister.modeling.predict
+    deps:
+      - mister/modeling/predict.py
+      - mister/snapshot.py
+      - mister/features.py
+      - data/raw/fixtures
+      - data/interim/matches.parquet
+      - data/interim/appearances.parquet
+      - data/interim/team_elo.parquet
+      - data/interim/team_ratings.parquet
+      - reports/train.json
+    params:
+      - snapshots
+      - elo.home_advantage
+    outs:
+      - data/processed/predictions.parquet
+    metrics:
+      - reports/predictions.json:
+          cache: false

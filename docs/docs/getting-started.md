@@ -59,6 +59,17 @@ uv run python -m mister.dataset goal-api --season 2021 --season 2022 --season 20
 
 The whole history takes about 1,900 requests, more than the free daily quota. Each run stops before using more than `--max-requests` requests (900 by default) and the next run continues from where it stopped, so running the same command on three consecutive days downloads everything.
 
+### Fixtures of the next round
+
+The predictions need the fixtures of the next round, which the other commands do not download:
+
+```bash
+uv run python -m mister.dataset fixtures
+uv run dvc add data/raw/fixtures
+```
+
+It uses about 15 requests: the season calendar and the details of the matches still to play. Run it again after every round, then `uv run dvc repro` updates the predictions.
+
 ### After a new download
 
 When the raw data changes, record the new version and upload it:
@@ -88,6 +99,7 @@ DVC runs only the stages whose code or input data changed since the last run, an
 | `evaluate` | `features`, `params.yaml` (`evaluation`, `lightgbm`) | walk-forward scores of the baselines, the linear models and LightGBM for the five targets (plays, goals, assists, yellow and red card) in `reports/evaluation.json`; runs logged to MLflow |
 | `ablation` | `features`, `params.yaml` (`evaluation`, `lightgbm`) | change in skill of the production model of each target without each feature group in `reports/ablation.json`; runs logged to MLflow |
 | `train` | `features`, `reports/evaluation.json`, `params.yaml` (`lightgbm`, `registry`) | the chosen model of each target trained on every match played, in `models/`; registered in MLflow as `mister-<target>` with `champion` and `challenger` aliases; `reports/train.json` |
+| `predict` | fixtures of the next round, `matches`, `appearances`, `team_elo`, `team_ratings`, champion models | `predictions.parquet` in `data/processed/` (one row per roster player: chance of playing, expected goals and assists, chance of a yellow and a red card), `reports/predictions.json` |
 
 `reports/cleaning.json` counts what the cleaning changed or flagged (duplicate matches, repeated goals, dropped substitutions, score mismatches); `reports/elo.json` holds the Brier score of the Elo forecasts against a constant forecast. Compare the metrics with the last committed version with:
 

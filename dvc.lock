@@ -229,8 +229,8 @@ stages:
       size: 11985
     - path: mister/modeling/train.py
       hash: md5
-      md5: 1723294cab5f1c6d9aeae5135ad2b087
-      size: 5661
+      md5: d8e31bade406b6609100faf6af20cca7
+      size: 5662
     - path: reports/evaluation.json
       hash: md5
       md5: f88f109f71c82e17e878adc7dea576f4
@@ -270,5 +270,64 @@ stages:
       size: 5459
     - path: reports/train.json
       hash: md5
-      md5: ebdb7fbfb6df9085e293efa98fb50451
+      md5: ce5be9defcc5d396581c8bf5e1c01766
       size: 1411
+  predict:
+    cmd: python -m mister.modeling.predict
+    deps:
+    - path: data/interim/appearances.parquet
+      hash: md5
+      md5: 8680ef3d6299dd30bd35478d631dd0e1
+      size: 719589
+    - path: data/interim/matches.parquet
+      hash: md5
+      md5: ded19a561833f2e23f6b6b6220fccba9
+      size: 75803
+    - path: data/interim/team_elo.parquet
+      hash: md5
+      md5: 60f274768b320fa5ed13be7be1d3e0ab
+      size: 126162
+    - path: data/interim/team_ratings.parquet
+      hash: md5
+      md5: 25378a6a1998f06f318d983a833d71cb
+      size: 3715
+    - path: data/raw/fixtures
+      hash: md5
+      md5: 7b73e5d40f2f4fd0d2bdf7c13ace59b0.dir
+      size: 32539
+      nfiles: 1
+    - path: mister/features.py
+      hash: md5
+      md5: be2e298cafc7941df9bb29629e3186f0
+      size: 5054
+    - path: mister/modeling/predict.py
+      hash: md5
+      md5: d5ba3ba83d9c23bb7a308fd6cdff04ae
+      size: 6888
+    - path: mister/snapshot.py
+      hash: md5
+      md5: 224e05f74eeec59a90686d23a95c2582
+      size: 8310
+    - path: reports/train.json
+      hash: md5
+      md5: ce5be9defcc5d396581c8bf5e1c01766
+      size: 1411
+    params:
+      params.yaml:
+        elo.home_advantage: 30
+        snapshots:
+          roster_window: 10
+          form_windows:
+          - 3
+          - 5
+          - 10
+          rate_prior_minutes: 900
+    outs:
+    - path: data/processed/predictions.parquet
+      hash: md5
+      md5: 46a436d2ae17f1a32885a4c6d1b37d85
+      size: 48145
+    - path: reports/predictions.json
+      hash: md5
+      md5: e2b433440821a20781cff2b195722a04
+      size: 406

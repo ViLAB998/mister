@@ -1,6 +1,24 @@
 # Decision log
 
 Each entry records a decision, why it was taken and what it changes. Newest first.
+
+## 2026-12-13 · Batch predictions for the next round
+ 
+**Context.** The application needs, for every player, the five predictions for the next round. The download commands only fetched finished rounds, and the features were built only for matches already played.
+ 
+**Decision.**
+ 
+- A `fixtures` download command saves the next round: the first round with more matches to play than played, so a single postponed match does not hold back the round. It costs about 15 GOAL API requests.
+- The matches to play are appended to the history with no result, and the same snapshot and feature code runs on them. Every feature uses only earlier matches, so a missing result changes nothing; the roster is the one of the last 10 matches, as in training; the pre-match Elo is the current rating plus the home advantage.
+- A `predict` stage loads the champion of each target from the registry and writes `data/processed/predictions.parquet`, one row per roster player, with the versions of the champions in `reports/predictions.json`.
+ 
+**Result** (round 16 of 2026/27). 604 players in 10 matches. The averages match the training data: chance of playing 0.497 (0.49 in the history), yellow card 5.5%, red card 0.25%, and 2.68 expected goals per match, in line with the Serie A average.
+ 
+**Consequences.**
+ 
+- Feature code is shared between training and prediction, so the two cannot drift apart.
+- Fixtures already played are dropped; a stale fixtures file stops the stage with a message instead of predicting old matches.
+- Predictions use the latest Elo ratings without the regression applied at the start of a season, so the first round of a new season needs the ratings regressed first.
  
 ## 2026-12-13 · Model registry: champion and challenger per target
  

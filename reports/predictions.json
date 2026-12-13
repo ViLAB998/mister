@@ -1,0 +1,21 @@
+{
+  "season": 2026,
+  "round": 16,
+  "matches": 10,
+  "players": 604,
+  "champion_versions": {
+    "played": "2",
+    "goals": "2",
+    "assists": "2",
+    "yellow_card": "2",
+    "sent_off": "2"
+  },
+  "mean": {
+    "p_played": 0.497,
+    "exp_goals": 0.0443,
+    "exp_assists": 0.0294,
+    "p_yellow_card": 0.0545,
+    "p_sent_off": 0.0025
+  },
+  "expected_goals_per_match": 2.677
+}

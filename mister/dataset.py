@@ -23,6 +23,7 @@ CURRENT_SEASON = 2026
 ROUNDS_PER_SEASON = 38
 DEFAULT_MAX_REQUESTS = 900
 LIST_COST = 5
+NEXT_ROUND_FILE = "next_round.json"
 
 app = typer.Typer()
 
@@ -125,6 +126,28 @@ def download_season(
     return True
 
 
+def next_round(status: dict[int, RoundStatus]) -> int | None:
+    upcoming = [
+        number for number, round_ in status.items() if len(round_.pending) > len(round_.finished)
+    ]
+    return min(upcoming) if upcoming else None
+
+
+def download_next_round(client: GoalApiClient, start_year: int, dest: Path) -> int | None:
+    fixtures = client.league_fixtures(
+        SERIE_A_ID, date(start_year, 7, 1), date(start_year + 1, 6, 30)
+    )
+    status = rounds_status(fixtures)
+    number = next_round(status)
+    if number is None:
+        return None
+    details = [client.fixture(fixture_id) for fixture_id in status[number].pending]
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    payload = {"season": start_year, "round": number, "fixtures": details}
+    dest.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
+    return number
+
+
 @app.command()
 def transfermarkt(
     output_dir: Path = RAW_DATA_DIR / "transfermarkt",
@@ -180,6 +203,22 @@ def goal_api(
             logger.warning(f"Request budget reached at {season_dir(year)}: run again tomorrow")
             break
     logger.success(f"{client.requests_made} requests used, {client.requests_remaining} left today")
+
+
+@app.command()
+def fixtures(
+    season: int = CURRENT_SEASON,
+    output_dir: Path = RAW_DATA_DIR / "fixtures",
+) -> None:
+    client = GoalApiClient()
+    number = download_next_round(client, season, output_dir / NEXT_ROUND_FILE)
+    if number is None:
+        logger.warning(f"{season_dir(season)}: no round left to play")
+        return
+    logger.success(
+        f"{season_dir(season)} round {number}: fixtures saved, "
+        f"{client.requests_made} requests used, {client.requests_remaining} left today"
+    )
 
 
 if __name__ == "__main__":
