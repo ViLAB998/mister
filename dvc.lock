@@ -1,0 +1,366 @@
+schema: '2.0'
+stages:
+  clean:
+    cmd: python -m mister.clean
+    deps:
+    - path: data/raw/datahub
+      hash: md5
+      md5: bcde8be35f4261fde6f1eebf96d24daf.dir
+      size: 278410
+      nfiles: 11
+    - path: data/raw/goal_api
+      hash: md5
+      md5: 75b92d6b6349fb7dd2cbc5d1e986f346.dir
+      size: 77834914
+      nfiles: 204
+    - path: mister/clean.py
+      hash: md5
+      md5: f00640371d445a8a743f65bcaf3365ab
+      size: 13927
+    outs:
+    - path: data/interim/appearances.parquet
+      hash: md5
+      md5: 8680ef3d6299dd30bd35478d631dd0e1
+      size: 719589
+    - path: data/interim/matches.parquet
+      hash: md5
+      md5: ded19a561833f2e23f6b6b6220fccba9
+      size: 75803
+    - path: data/interim/results_history.parquet
+      hash: md5
+      md5: fe6cca7e806cf83159da6955a9692346
+      size: 16147
+    - path: data/interim/team_stats.parquet
+      hash: md5
+      md5: 49d61c992a400ffd19c89a4442e802eb
+      size: 163350
+    - path: reports/cleaning.json
+      hash: md5
+      md5: 62cf5756fad65af018636656daf409ca
+      size: 314
+  elo:
+    cmd: python -m mister.elo
+    deps:
+    - path: data/interim/matches.parquet
+      hash: md5
+      md5: ded19a561833f2e23f6b6b6220fccba9
+      size: 75803
+    - path: data/interim/results_history.parquet
+      hash: md5
+      md5: fe6cca7e806cf83159da6955a9692346
+      size: 16147
+    - path: mister/domain/teams.py
+      hash: md5
+      md5: 08394c3376323c8c105497d69acc6054
+      size: 225
+    - path: mister/elo.py
+      hash: md5
+      md5: 2819029241098b4e0adb72880784f207
+      size: 8190
+    params:
+      params.yaml:
+        elo:
+          k: 20
+          home_advantage: 30
+          initial: 1500
+          season_regression: 0.2
+    outs:
+    - path: data/interim/team_elo.parquet
+      hash: md5
+      md5: 60f274768b320fa5ed13be7be1d3e0ab
+      size: 126162
+    - path: data/interim/team_ratings.parquet
+      hash: md5
+      md5: 25378a6a1998f06f318d983a833d71cb
+      size: 3715
+    - path: reports/elo.json
+      hash: md5
+      md5: 6e5c27c51921c63f959e6026bb1b165e
+      size: 103
+  snapshots:
+    cmd: python -m mister.snapshot
+    deps:
+    - path: data/interim/appearances.parquet
+      hash: md5
+      md5: 8680ef3d6299dd30bd35478d631dd0e1
+      size: 719589
+    - path: data/interim/matches.parquet
+      hash: md5
+      md5: ded19a561833f2e23f6b6b6220fccba9
+      size: 75803
+    - path: mister/snapshot.py
+      hash: md5
+      md5: 224e05f74eeec59a90686d23a95c2582
+      size: 8310
+    params:
+      params.yaml:
+        snapshots:
+          roster_window: 10
+          form_windows:
+          - 3
+          - 5
+          - 10
+          rate_prior_minutes: 900
+    outs:
+    - path: data/interim/player_snapshots.parquet
+      hash: md5
+      md5: 4a064a19a0bd5bcd829f899bc2c1ebed
+      size: 3700027
+    - path: reports/snapshots.json
+      hash: md5
+      md5: cf015ec186c0550bd9f9ee85cab90616
+      size: 170
+  features:
+    cmd: python -m mister.features
+    deps:
+    - path: data/interim/matches.parquet
+      hash: md5
+      md5: ded19a561833f2e23f6b6b6220fccba9
+      size: 75803
+    - path: data/interim/player_snapshots.parquet
+      hash: md5
+      md5: 4a064a19a0bd5bcd829f899bc2c1ebed
+      size: 3700027
+    - path: data/interim/team_elo.parquet
+      hash: md5
+      md5: 60f274768b320fa5ed13be7be1d3e0ab
+      size: 126162
+    - path: mister/features.py
+      hash: md5
+      md5: be2e298cafc7941df9bb29629e3186f0
+      size: 5054
+    - path: mister/snapshot.py
+      hash: md5
+      md5: 224e05f74eeec59a90686d23a95c2582
+      size: 8310
+    outs:
+    - path: data/processed/features.parquet
+      hash: md5
+      md5: 2397995df7495032bf7498f680f56f0e
+      size: 3909196
+    - path: reports/features.json
+      hash: md5
+      md5: ccfb2c6a693db50e9d04d511fa6e5224
+      size: 1179
+  evaluate:
+    cmd: python -m mister.modeling.evaluate
+    deps:
+    - path: data/processed/features.parquet
+      hash: md5
+      md5: 2397995df7495032bf7498f680f56f0e
+      size: 3909196
+    - path: mister/features.py
+      hash: md5
+      md5: be2e298cafc7941df9bb29629e3186f0
+      size: 5054
+    - path: mister/modeling/evaluate.py
+      hash: md5
+      md5: b99f5a98eee400fb3ebf1b521598fefc
+      size: 11985
+    params:
+      params.yaml:
+        evaluation:
+          first_test_season: 2022
+          last_test_season: 2025
+        lightgbm:
+          n_estimators: 300
+          learning_rate: 0.05
+          num_leaves: 31
+          min_child_samples: 100
+          subsample: 0.8
+          subsample_freq: 1
+          colsample_bytree: 0.8
+    outs:
+    - path: reports/evaluation.json
+      hash: md5
+      md5: f88f109f71c82e17e878adc7dea576f4
+      size: 2045
+  ablation:
+    cmd: python -m mister.modeling.ablation
+    deps:
+    - path: data/processed/features.parquet
+      hash: md5
+      md5: 2397995df7495032bf7498f680f56f0e
+      size: 3909196
+    - path: mister/features.py
+      hash: md5
+      md5: be2e298cafc7941df9bb29629e3186f0
+      size: 5054
+    - path: mister/modeling/ablation.py
+      hash: md5
+      md5: c21c780d1c9395b05493400600050394
+      size: 4619
+    - path: mister/modeling/evaluate.py
+      hash: md5
+      md5: b99f5a98eee400fb3ebf1b521598fefc
+      size: 11985
+    params:
+      params.yaml:
+        evaluation:
+          first_test_season: 2022
+          last_test_season: 2025
+        lightgbm:
+          n_estimators: 300
+          learning_rate: 0.05
+          num_leaves: 31
+          min_child_samples: 100
+          subsample: 0.8
+          subsample_freq: 1
+          colsample_bytree: 0.8
+    outs:
+    - path: reports/ablation.json
+      hash: md5
+      md5: 7047fb5c53ad789cabd6d885c0f3d7b4
+      size: 1043
+  train:
+    cmd: python -m mister.modeling.train
+    deps:
+    - path: data/processed/features.parquet
+      hash: md5
+      md5: 2397995df7495032bf7498f680f56f0e
+      size: 3909196
+    - path: mister/features.py
+      hash: md5
+      md5: be2e298cafc7941df9bb29629e3186f0
+      size: 5054
+    - path: mister/modeling/evaluate.py
+      hash: md5
+      md5: b99f5a98eee400fb3ebf1b521598fefc
+      size: 11985
+    - path: mister/modeling/train.py
+      hash: md5
+      md5: d8e31bade406b6609100faf6af20cca7
+      size: 5662
+    - path: reports/evaluation.json
+      hash: md5
+      md5: f88f109f71c82e17e878adc7dea576f4
+      size: 2045
+    params:
+      params.yaml:
+        lightgbm:
+          n_estimators: 300
+          learning_rate: 0.05
+          num_leaves: 31
+          min_child_samples: 100
+          subsample: 0.8
+          subsample_freq: 1
+          colsample_bytree: 0.8
+        registry:
+          skill_tolerance: 0.005
+    outs:
+    - path: models/assists.joblib
+      hash: md5
+      md5: 1c4ab32720e69398c08a496fb365478a
+      size: 1053952
+    - path: models/goals.joblib
+      hash: md5
+      md5: cc311e4e86a867f56305498820509b78
+      size: 1056670
+    - path: models/played.joblib
+      hash: md5
+      md5: 8f52503742d3f2c528d484ea2040fbc9
+      size: 1058982
+    - path: models/sent_off.joblib
+      hash: md5
+      md5: 48fb0ff7d4baa6a09224b8f6904278ed
+      size: 335
+    - path: models/yellow_card.joblib
+      hash: md5
+      md5: 5bc3ce1341774521afb0f0e797f168d1
+      size: 5459
+    - path: reports/train.json
+      hash: md5
+      md5: ce5be9defcc5d396581c8bf5e1c01766
+      size: 1411
+  predict:
+    cmd: python -m mister.modeling.predict
+    deps:
+    - path: data/interim/appearances.parquet
+      hash: md5
+      md5: 8680ef3d6299dd30bd35478d631dd0e1
+      size: 719589
+    - path: data/interim/matches.parquet
+      hash: md5
+      md5: ded19a561833f2e23f6b6b6220fccba9
+      size: 75803
+    - path: data/interim/team_elo.parquet
+      hash: md5
+      md5: 60f274768b320fa5ed13be7be1d3e0ab
+      size: 126162
+    - path: data/interim/team_ratings.parquet
+      hash: md5
+      md5: 25378a6a1998f06f318d983a833d71cb
+      size: 3715
+    - path: data/raw/fixtures
+      hash: md5
+      md5: 7b73e5d40f2f4fd0d2bdf7c13ace59b0.dir
+      size: 32539
+      nfiles: 1
+    - path: mister/features.py
+      hash: md5
+      md5: be2e298cafc7941df9bb29629e3186f0
+      size: 5054
+    - path: mister/modeling/predict.py
+      hash: md5
+      md5: d987a7997c1882c2420abf39e66d0459
+      size: 6889
+    - path: mister/snapshot.py
+      hash: md5
+      md5: 224e05f74eeec59a90686d23a95c2582
+      size: 8310
+    - path: reports/train.json
+      hash: md5
+      md5: ce5be9defcc5d396581c8bf5e1c01766
+      size: 1411
+    params:
+      params.yaml:
+        elo.home_advantage: 30
+        snapshots:
+          roster_window: 10
+          form_windows:
+          - 3
+          - 5
+          - 10
+          rate_prior_minutes: 900
+    outs:
+    - path: data/processed/predictions.parquet
+      hash: md5
+      md5: 46a436d2ae17f1a32885a4c6d1b37d85
+      size: 48145
+    - path: reports/predictions.json
+      hash: md5
+      md5: e2b433440821a20781cff2b195722a04
+      size: 406
+  score:
+    cmd: python -m mister.modeling.score
+    deps:
+    - path: data/processed/predictions.parquet
+      hash: md5
+      md5: 46a436d2ae17f1a32885a4c6d1b37d85
+      size: 48145
+    - path: mister/domain/scoring.py
+      hash: md5
+      md5: 398a1aeb3ba7064e2d0a3e441ae3e446
+      size: 1477
+    - path: mister/modeling/score.py
+      hash: md5
+      md5: 42b1f37c169e3cf70aa952a130796c32
+      size: 3109
+    params:
+      params.yaml:
+        scoring:
+          base_vote: 6
+          goal: 3
+          assist: 1
+          yellow_card: -0.5
+          red_card: -1
+          goal_conceded: -1
+    outs:
+    - path: data/processed/scores.parquet
+      hash: md5
+      md5: c81fc612318a20fd95f360a446f41dcc
+      size: 62699
+    - path: reports/scores.json
+      hash: md5
+      md5: 7fcbb4a4cb3862130679b65784b3095c
+      size: 325

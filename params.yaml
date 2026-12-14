@@ -1,0 +1,29 @@
+elo:
+  k: 20
+  home_advantage: 30
+  initial: 1500
+  season_regression: 0.2
+snapshots:
+  roster_window: 10
+  form_windows: [3, 5, 10]
+  rate_prior_minutes: 900
+evaluation:
+  first_test_season: 2022
+  last_test_season: 2025
+lightgbm:
+  n_estimators: 300
+  learning_rate: 0.05
+  num_leaves: 31
+  min_child_samples: 100
+  subsample: 0.8
+  subsample_freq: 1
+  colsample_bytree: 0.8
+registry:
+  skill_tolerance: 0.005
+scoring:
+  base_vote: 6
+  goal: 3
+  assist: 1
+  yellow_card: -0.5
+  red_card: -1
+  goal_conceded: -1

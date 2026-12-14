@@ -2,6 +2,216 @@
 
 Each entry records a decision, why it was taken and what it changes. Newest first.
 
+## 2026-12-13 · Expected fantasy score: fixed base vote and league rules as input
+ 
+**Context.** The fantasy score of a player is the newspaper vote plus bonuses and penalties. The data has no newspaper votes and does not say who is a goalkeeper.
+ 
+**Decision.**
+ 
+- The ScoreEngine is domain code (`mister/domain/scoring.py`), with no dependency on pandas or storage. The expected score is the chance of playing times a fixed base vote, plus the expected bonuses and penalties: P(plays) × 6 + 3 × E[goals] + 1 × E[assists] − 0.5 × P(yellow) − 1 × P(red).
+- Goalkeepers also lose 1 point per expected goal conceded, weighted by their chance of playing. The expected goals conceded by a team are the expected goals of the opposing players.
+- The role comes from the user's squad, with the letters of the official list (P, D, C, A). The pipeline stage `score` computes the score both as an outfield player and as a goalkeeper; the application picks one by role.
+- Bonuses and penalties are a `ScoringRules` input with the classic values as defaults, set in `params.yaml` under `scoring`, because every league has its own.
+- The expected score if the player plays (the expected score divided by the chance of playing) is also available, for choosing between starters and bench.
+ 
+**Result** (round 16 of 2026/27). Expected goals conceded per team 1.34, half of the 2.68 expected goals per match; 5.69 expected points for players with at least 80% chance of playing; best player 7.22.
+ 
+**Consequences.**
+ 
+- Two players who play without bonuses are worth the same: the expected score ranks players by how likely they are to play and to score, not by how well they play.
+- A model of the newspaper vote would need a source of votes, which is not available for free.
+
+## 2026-12-13 · Batch predictions for the next round
+ 
+**Context.** The application needs, for every player, the five predictions for the next round. The download commands only fetched finished rounds, and the features were built only for matches already played.
+ 
+**Decision.**
+ 
+- A `fixtures` download command saves the next round: the first round with more matches to play than played, so a single postponed match does not hold back the round. It costs about 15 GOAL API requests.
+- The matches to play are appended to the history with no result, and the same snapshot and feature code runs on them. Every feature uses only earlier matches, so a missing result changes nothing; the roster is the one of the last 10 matches, as in training; the pre-match Elo is the current rating plus the home advantage.
+- A `predict` stage loads the champion of each target from the registry and writes `data/processed/predictions.parquet`, one row per roster player, with the versions of the champions in `reports/predictions.json`.
+ 
+**Result** (round 16 of 2026/27). 604 players in 10 matches. The averages match the training data: chance of playing 0.497 (0.49 in the history), yellow card 5.5%, red card 0.25%, and 2.68 expected goals per match, in line with the Serie A average.
+ 
+**Consequences.**
+ 
+- Feature code is shared between training and prediction, so the two cannot drift apart.
+- Fixtures already played are dropped; a stale fixtures file stops the stage with a message instead of predicting old matches.
+- Predictions use the latest Elo ratings without the regression applied at the start of a season, so the first round of a new season needs the ratings regressed first.
+ 
+## 2026-12-13 · Model registry: champion and challenger per target
+ 
+**Context.** The evaluation picks a model per target on the walk-forward folds, but the production models must be trained on every match played, stored, versioned and replaced only when a better one is available.
+ 
+**Decision.** A `train` stage:
+ 
+- chooses the model of each target from `reports/evaluation.json`: the simplest model within 0.5 points of skill from the best (`registry.skill_tolerance`), in the order baseline, linear, LightGBM; the constant is only the reference. With the current scores the choice matches the entry on assists and cards;
+- trains it on every match played, including the current season (126,152 rows, 2021/22–2026/27), and saves it to `models/<target>.joblib`, versioned with DVC;
+- registers it in the MLflow Model Registry as `mister-<target>` with the alias `challenger`, and moves the alias `champion` to it if its walk-forward skill is at least the champion's. The skill is stored as a tag of each version, so later versions are compared with it;
+- writes the choice, the version and the promotion to `reports/train.json`.
+ 
+Models are registered as MLflow pyfunc models, so every model, from LightGBM to the constant rate for red cards, is loaded the same way: `models:/mister-<target>@champion`.
+ 
+**Consequences.**
+ 
+- Predictions always use the champion; a worse model can be registered but never replaces it.
+- The registry lives in the local MLflow store, like the runs: another machine rebuilds it with `dvc repro`, and the version numbers can differ between machines.
+- Promotion compares walk-forward skills, so it is only meaningful while the evaluation protocol stays the same; a change to the protocol needs a new comparison of the current champion.
+
+## 2026-12-13 · Feature-group ablation: recent form carries the models
+ 
+**Context.** The 39 features are split into six groups: recent form (last 3, 5 and 10 matches, last match, days since the last match played), current season totals, career rates, team (Elo, recent goals), opponent (Elo, recent goals, Elo difference) and context (home, first rounds of the season). The production model of each target is retrained on the same folds without one group at a time (stage `ablation`, `reports/ablation.json`).
+ 
+**Result** (change in skill without each group, four test seasons).
+ 
+| Group | Plays | Goals | Assists | Yellow |
+|---|---|---|---|---|
+| all features (skill) | 51.3% | 22.2% | 15.2% | 3.9% |
+| form | −17.2 | −2.8 | −3.2 | −4.6 |
+| career | −0.1 | −2.0 | −1.2 | 0.0 |
+| season | −0.6 | −0.3 | −0.1 | −0.1 |
+| team | −0.1 | +0.1 | −0.2 | 0.0 |
+| opponent | 0.0 | −0.1 | −0.2 | 0.0 |
+| context | 0.0 | −0.2 | −0.1 | 0.0 |
+ 
+**Findings.**
+ 
+- Recent form carries every model: without it, whether a player plays loses a third of its skill, and the yellow card model falls below the constant.
+- Career rates matter only for goals and assists, where they separate scorers from the rest.
+- Team and opponent strength barely change the predictions (at most 0.2 points), although the Elo ratings rank the teams well. Per player, the noise of a single match hides the effect of the opponent.
+- Groups are removed one at a time, so groups that describe the same history (form, season, career) partly replace each other: a small drop means redundant, not useless.
+ 
+**Decision.** All features are kept: none makes the models worse, and the team and opponent context is needed later to explain the predictions to the user. The ablation is a pipeline stage, so it is repeated whenever the features change.
+ 
+**Consequences.** More gains are expected from new information about the player than from more team context: the playing position is the missing signal for goals, assists and cards.
+
+## 2026-12-13 · Assists and cards: one model per target, chosen on the folds
+ 
+**Context.** The fantasy score also needs expected assists and the chance of a yellow and of a red card. The outcomes were already in the table, so the walk-forward evaluation was extended from two to five targets: yes/no targets (plays, yellow, red) are scored with the Brier score and the calibration error, counts (goals, assists) with the mean Poisson deviance.
+ 
+**Baselines.** Assists use the shrunk career rate times recent minutes, as goals do. Cards use the league rate per appearance times the share of the last 10 matches played. A first baseline for yellow cards, the share of the last 10 matches with a yellow, was 5.6% worse than the constant: with no shrinkage, 2 yellows in 10 matches become a 20% chance.
+ 
+**Result** (four test seasons, 2022/23–2025/26).
+ 
+| Target | Model | Score | Skill | Calibration error |
+|---|---|---|---|---|
+| assists | rate × minutes | 0.1776 | 11.6% | – |
+| assists | Poisson | 0.1717 | 14.6% | – |
+| assists | LightGBM | 0.1705 | 15.2% | – |
+| yellow | rate × played | 0.0521 | 2.4% | 0.012 |
+| yellow | logistic | 0.0514 | 3.9% | 0.007 |
+| yellow | LightGBM | 0.0518 | 3.1% | 0.012 |
+| red | rate × played | 0.00263 | 0.1% | 0.001 |
+| red | logistic | 0.00263 | 0.1% | 0.001 |
+| red | LightGBM | 0.00264 | −0.3% | 0.003 |
+ 
+**Decision.** The production model is chosen per target, as the best score on the folds:
+ 
+| Target | Model |
+|---|---|
+| plays, goals, assists | LightGBM |
+| yellow card | logistic regression |
+| red card | league rate per appearance × chance of playing |
+ 
+**Consequences.**
+ 
+- Cards are barely predictable from the current features: most of the skill on yellows comes from whether the player plays. Role, referee and opponent style are the missing signals.
+- Red cards (about 0.26% of the rows) are not predictable at all: a constant rate per appearance is the honest model, and no learned model is kept for them.
+- The model registry (#24) promotes the best model of each target, so the choice above is applied automatically and revised when new seasons change the scores.
+
+## 2026-12-13 · First models: linear and gradient boosted trees, with stable features
+ 
+**Context.** The plan of 07/12 required a baseline, a linear model and gradient boosted trees on the same folds. The first runs exposed two problems. Career totals (minutes, matches, goals, assists) grow every season, so the test season always lies outside the range seen in training; with them, the calibration error of the logistic model rose from about 0.02 to 0.11 in a simulation. And the per-90 career rates of players with very few minutes reached 45 assists and 22.5 goals per 90: the Poisson regression turned them into predictions up to 20,035 goals in the 2024 fold and was 144% worse than the constant (notebook `2.1-vl-poisson-diagnosis`).
+ 
+**Decision.**
+ 
+- Career totals stay in the table for the baselines and the analysis, but are not model features.
+- Per-90 career rates are shrunk toward zero with 900 phantom minutes, `total / (minutes + 900) * 90`, and are 0 for players who never played. The prior is `snapshots.rate_prior_minutes` in `params.yaml`.
+- Models: logistic regression and Poisson regression (median imputation with missing-value indicators, standardization), and LightGBM with a binary and a Poisson objective. The LightGBM hyperparameters are in `params.yaml` and logged to MLflow; they are not tuned yet.
+- Whether a player plays is also scored with the expected calibration error (10 bins), because its probability feeds the expected points directly.
+ 
+**Result** (four test seasons, 2022/23–2025/26).
+ 
+| Target | Model | Score | Skill | Calibration error |
+|---|---|---|---|---|
+| plays | recent form | 0.1553 | 38.0% | 0.057 |
+| plays | logistic | 0.1239 | 50.5% | 0.009 |
+| plays | LightGBM | 0.1218 | 51.3% | 0.010 |
+| goals | rate × minutes | 0.2116 | 18.9% | – |
+| goals | Poisson | 0.2079 | 20.4% | – |
+| goals | LightGBM | 0.2033 | 22.2% | – |
+ 
+**Consequences.** LightGBM is the best model for both targets and goes forward, confirming the choice of 07/12; the linear models stay as a reference. The gap to the linear models is small (0.8 points of skill for playing, 1.8 for goals), so tuning is expected to bring little. The model for playing needs no separate calibration step for now.
+
+## 2026-12-13 · Evaluation protocol and experiment tracking
+ 
+**Context.** The models predict the future from the past, so a random split would let them learn from matches played after the ones they predict. The two targets are a yes/no event (whether a player plays) and a count that is zero most of the time (goals).
+ 
+**Decision.** Walk-forward validation by season: each test season from 2022/23 to 2025/26 is predicted by models trained on every earlier season only, as in production. Whether a player plays is scored with the Brier score; goals with the mean Poisson deviance, since the mean absolute error would reward a model that always predicts zero. Every model is compared with a constant forecast (the training mean) through a skill score, and with a simple baseline: the share of the last 10 matches played, and goals per 90 minutes times recent minutes. The goal rate is shrunk towards the league average with the weight of 900 minutes of play: without it, players with few minutes get extreme rates (1 goal in 10 minutes is 9 goals per 90) and the baseline is 12% worse than the constant. Runs are tracked with MLflow on a local SQLite store until a shared server is available; the summary of every model goes to `reports/evaluation.json` as a DVC metric.
+ 
+**Result.** Baselines on the four test seasons: 38% better than the constant for whether a player plays (Brier 0.155 vs 0.250), 19% better for goals (Poisson deviance 0.212 vs 0.261).
+ 
+**Consequences.** The current season is kept out of the evaluation: it is incomplete and it is the season the models will be monitored on. A model is worth keeping only if it beats the baseline on the same folds.
+
+## 2026-12-13 · Player rows: the team roster, not the matchday squad
+ 
+**Context.** Predictions are made before a round, when the matchday squads are not known yet. A model trained only on called-up players learns the probability of playing given the call-up, and overestimates injured or excluded players at prediction time.
+ 
+**Decision.** Each team match has one row per player of the team's roster at that moment: every player listed in the team's matchday squad in its previous 10 matches, unless he has been listed by another team since. Players not called up stay in the roster with `played = False`. A player's first call-up is not a row (no history to predict from: cold start, handled separately). The call-up is stored as an outcome (`listed`) but never used as a feature, so a second model can use it later, once squads are announced.
+ 
+**Consequences.** All player features are computed from earlier matches only (form over the last 3, 5 and 10 team matches, season and career totals, last match, days since the last appearance). The roster window is a parameter in `params.yaml`.
+
+## 2026-12-13 · Elo hyperparameters
+
+**Context.** The team ratings follow the World Football Elo rules (home advantage, goal-difference multiplier), the Elo variant with the best predictive power for football in published comparisons. Three hyperparameters remain: K (how much each match moves the ratings), the home advantage and the regression towards the mean between seasons.
+
+**Experiment.** 18 DVC experiments (K 10–40, regression 0–0.5, home advantage 20–80), scored with the Brier score of the expected home result on 2,040 matches.
+
+**Decision.** K = 20, home advantage 30, regression 0.2: Brier 0.1479, 18.7% better than a constant forecast.
+
+- K = 20 is the value suggested in the literature and used by public club ratings. The error surface is flat between K 10–20 and regression 0.1–0.2 (differences below 0.0003, within noise) and gets worse with K above 30 or with regression 0 or 0.5.
+- The home advantage is the clearest effect: 80 points is 0.002 worse than the minimum, which is flat between 30 and 40. 30 is also the value implied by the data: the home side scores 0.542 on average, i.e. 400·log10(0.542/0.458) ≈ 30 points. It is far below the 100 points used for national teams and within the 40–73 points estimated for European club competitions.
+
+**Consequences.** Long-term team strength predicts match results better than recent form: the slow reaction of the ratings is a feature, not a defect. The score obtained is in line with published Elo forecasts for club football (mean squared error 0.147–0.150). The hyperparameters were chosen on the same matches used to report the score; the walk-forward evaluation of the models will tune them on past seasons only.
+
+**References.** Hvattum & Arntzen, *Using ELO ratings for match result prediction in association football*, International Journal of Forecasting 26(3), 2010. Lasek, Szlávik & Bhulai, *The predictive power of ranking systems in association football*, International Journal of Applied Pattern Recognition 1(1), 2013. *Match forecasts in UEFA club competitions: Elo ratings versus Transfermarkt valuations*, arXiv:2609.21674. World Football Elo Ratings, eloratings.net.
+
+## 2026-12-13 · Architecture: data pipeline and hexagonal application
+ 
+**Context.** The project has two parts with different needs. The offline part turns raw data into features, models and batch predictions, and must be reproducible step by step. The online part answers user requests (predictions, best lineup, auction prices) and must stay independent of where data and models are stored.
+ 
+**Decision.** The offline part follows the Cookiecutter Data Science layout: each step is a module in `mister/` (`dataset`, `clean`, `elo`, …) run as a DVC stage declared in `dvc.yaml`, with parameters in `params.yaml`. The online part follows a light hexagonal architecture: business rules in `mister/domain`, use cases and ports (abstract base classes) in `mister/application`, implementations in `mister/adapters` (inbound: API and MCP server; outbound: database, model store, data sources).
+ 
+**Consequences.** Knowledge needed by both parts lives in `mister/domain` and is imported by the pipeline too (for example the canonical team names). The application reads what the pipeline produces only through outbound adapters, so storage can change without touching the use cases.
+
+**Decision.** All match statistics from 2021/22 onwards (lineups, minutes, goals, assists, cards) come from the live source only. Team results before 2021/22 keep coming from the results dataset, used only to warm up the team ratings. The historical player source stays versioned and is used only for what the live source lacks or to check it: the previous-career history of players new to the league, static player attributes, and cross-source data-quality checks. Player matching becomes an enrichment step: an unmatched player loses only those extra attributes.
+
+## 2026-12-09 · Match history from a single source
+ 
+**Context.** The history came from one source and the current season from another, so players had to be matched across sources every season, and the historical source had paused its updates.
+ 
+**Spike** (notebook `1.3-vl-goal-api-history`). The live source covers every season of the training window with the same detail as the current one: complete rounds, full lineups with stable player keys, goals consistent with the final score, assists, cards and substitutions.
+ 
+**Decision.** All match statistics from 2021/22 onwards (lineups, minutes, goals, assists, cards) come from the live source only. Team results before 2021/22 keep coming from the results dataset, used only to warm up the team ratings. The historical player source stays versioned and is used only for what the live source lacks or to check it: the previous-career history of players new to the league, static player attributes, and cross-source data-quality checks. Player matching becomes an enrichment step: an unmatched player loses only those extra attributes.
+ 
+**Rationale.** With two sources, the model would be trained on statistics counted by one provider and fed at prediction time with statistics counted by another. Differences in definitions (what counts as an assist, how minutes are rounded) would create a training–serving skew that offline evaluation cannot detect, since it uses the training source too. A single source keeps training and serving consistent.
+ 
+**Constraints.** The history is downloaded once and incrementally: matches already on disk are skipped and each run stops below a daily request threshold, so the free quota is never exceeded. After the backfill, each round costs about a dozen requests.
+ 
+**Alternatives considered.** Keeping the historical source and querying the live source only for missing data: discarded because it saves only the one-off backfill while keeping cross-source matching and the training–serving skew. Player market value as a feature: discarded because it reflects transfer-market and budget dynamics more than on-pitch performance.
+ 
+**Open points.** Player role and age need an extra request per match: decided when features are built. Whether previous-career features improve predictions for newcomers is tested when features are built.
+
+## 2026-12-08 · Data versioning: DVC with a private S3-compatible remote
+ 
+**Context.** The planned platform for the DVC remote and experiment tracking was closed to new registrations at the time of this decision. The raw data cannot be published: one source has no license that allows redistribution, and the repository is public.
+ 
+**Decision.** Raw data is versioned with DVC. Git keeps only the hashes; the data is stored in a private bucket on Backblaze B2, which is S3-compatible and free up to 10 GB. Credentials stay in the local DVC configuration and never reach Git. Experiment tracking runs locally for now.
+ 
+**Alternatives considered.** An all-in-one MLOps platform with a free hosted tier was evaluated and discarded: it would replace both the data versioning and the experiment tracking tools with its own, instead of only providing storage for them.
+ 
+**Consequences.** Switching to another remote changes only the remote URL, not the code or the history. Anyone without access to the bucket can rebuild the raw data from the original sources with the download commands.
+
 ## 2026-12-08 · Player matching across sources: automatic and periodically refreshed
 
 **Context.** The historical source and the current-season source identify players with different ids and spellings. The link must survive from one season to the next without manual work.
@@ -18,7 +228,7 @@ Each entry records a decision, why it was taken and what it changes. Newest firs
 
 **Note.** At the time of this decision, Transfermarkt Datasets states that its updates are paused. The periodic check costs nothing when nothing changes and picks up new versions automatically if updates resume.
 
----
+
 
 ## 2026-12-07 · Model family: gradient boosted trees
 
@@ -28,7 +238,6 @@ Each entry records a decision, why it was taken and what it changes. Newest firs
 
 **To be validated in M2.** A moving-average baseline, a linear model and gradient boosted trees are compared on the same chronological splits.
 
----
 
 ## 2026-12-07 · PostgreSQL for operational data
 
@@ -42,7 +251,7 @@ Each entry records a decision, why it was taken and what it changes. Newest firs
 - The database runs as a container next to the application; deployment needs a hosted database.
 - No user data is stored: there are no user accounts, and squads and budgets are sent with each request and discarded after the answer.
 
----
+
 
 ## 2026-12-05 · Live data source: GOAL API instead of API-Football
 
@@ -61,7 +270,6 @@ Each entry records a decision, why it was taken and what it changes. Newest firs
 - Minutes played are reconstructed from lineups and substitutions.
 - **Terms of use:** GOAL API grants no license on the underlying data, and fantasy sports "may require additional licenses from the relevant rights holders". This is an academic, non-commercial project: the data is kept private and never redistributed, as stated in the Dataset Card.
 
----
 
 ## 2026-12-05 · Training window: the five-substitution era
 
@@ -71,7 +279,6 @@ Each entry records a decision, why it was taken and what it changes. Newest firs
 
 **Decision.** Train on the seasons from 2021/22 onwards. Older team results are used only to warm up the team strength ratings.
 
----
 
 ## 2026-12-05 · Process: milestone branches
 

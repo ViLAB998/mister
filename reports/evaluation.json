@@ -1,0 +1,104 @@
+{
+  "played": {
+    "constant": {
+      "score": 0.25011,
+      "skill": 0.0,
+      "calibration_error": 0.0134
+    },
+    "recent_form": {
+      "score": 0.15531,
+      "skill": 0.379,
+      "calibration_error": 0.057
+    },
+    "logistic": {
+      "score": 0.12388,
+      "skill": 0.5047,
+      "calibration_error": 0.009
+    },
+    "lightgbm": {
+      "score": 0.12183,
+      "skill": 0.5129,
+      "calibration_error": 0.0095
+    }
+  },
+  "goals": {
+    "constant": {
+      "score": 0.26111,
+      "skill": 0.0
+    },
+    "rate_x_minutes": {
+      "score": 0.21156,
+      "skill": 0.1896
+    },
+    "poisson": {
+      "score": 0.20791,
+      "skill": 0.2039
+    },
+    "lightgbm": {
+      "score": 0.2033,
+      "skill": 0.2215
+    }
+  },
+  "assists": {
+    "constant": {
+      "score": 0.20089,
+      "skill": 0.0
+    },
+    "rate_x_minutes": {
+      "score": 0.17758,
+      "skill": 0.1159
+    },
+    "poisson": {
+      "score": 0.17168,
+      "skill": 0.1458
+    },
+    "lightgbm": {
+      "score": 0.17047,
+      "skill": 0.1518
+    }
+  },
+  "yellow_card": {
+    "constant": {
+      "score": 0.05347,
+      "skill": 0.0,
+      "calibration_error": 0.011
+    },
+    "rate_x_played": {
+      "score": 0.05213,
+      "skill": 0.0244,
+      "calibration_error": 0.0115
+    },
+    "logistic": {
+      "score": 0.05135,
+      "skill": 0.0394,
+      "calibration_error": 0.007
+    },
+    "lightgbm": {
+      "score": 0.05179,
+      "skill": 0.0306,
+      "calibration_error": 0.0122
+    }
+  },
+  "sent_off": {
+    "constant": {
+      "score": 0.00263,
+      "skill": 0.0,
+      "calibration_error": 0.0005
+    },
+    "rate_x_played": {
+      "score": 0.00263,
+      "skill": 0.001,
+      "calibration_error": 0.0006
+    },
+    "logistic": {
+      "score": 0.00263,
+      "skill": 0.0011,
+      "calibration_error": 0.0007
+    },
+    "lightgbm": {
+      "score": 0.00264,
+      "skill": -0.003,
+      "calibration_error": 0.0025
+    }
+  }
+}

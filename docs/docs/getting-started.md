@@ -25,15 +25,109 @@ Create a file named `.env` in the project root. It is ignored by Git and must ne
 GOAL_API_KEY=your-key
 ```
 
-## Download the data
+## Get the data
+
+The raw data is versioned with DVC: Git stores only small `.dvc` files with the hash of each folder, while the data itself lives in a private remote storage. The data is never committed to Git.
+
+### From the DVC remote
+
+With read access to the remote, store the credentials in `.dvc/config.local` (ignored by Git), then pull the exact version of the data used by the current commit:
+
+```bash
+uv run dvc remote modify --local storage access_key_id <key-id>
+uv run dvc remote modify --local storage secret_access_key <secret>
+uv run dvc pull
+```
+
+### From the original sources
+
+Without access to the remote, download the data again:
 
 ```bash
 uv run python -m mister.dataset transfermarkt   # player history
 uv run python -m mister.dataset datahub         # team results
-uv run python -m mister.dataset goal-api        # current season, all completed rounds
+uv run python -m mister.dataset goal-api        # current season, all complete rounds
 ```
 
-The raw data is saved under `data/raw/` and is not committed to Git. `goal-api` is incremental: rounds already on disk are skipped, so it can be run after every round. Use `--round N` to download a single round and `--force` to download it again.
+`goal-api` is incremental: rounds already on disk are skipped, so it can be run after every round. Use `--round N` to download a single round and `--force` to download it again.
+
+The match history of past seasons comes from GOAL API too. Pass the first year of each season with `--season`:
+
+```bash
+uv run python -m mister.dataset goal-api --season 2021 --season 2022 --season 2023 --season 2024 --season 2025
+```
+
+The whole history takes about 1,900 requests, more than the free daily quota. Each run stops before using more than `--max-requests` requests (900 by default) and the next run continues from where it stopped, so running the same command on three consecutive days downloads everything.
+
+### Fixtures of the next round
+
+The predictions need the fixtures of the next round, which the other commands do not download:
+
+```bash
+uv run python -m mister.dataset fixtures
+uv run dvc add data/raw/fixtures
+```
+
+It uses about 15 requests: the season calendar and the details of the matches still to play. Run it again after every round, then `uv run dvc repro` updates the predictions.
+
+### After a new download
+
+When the raw data changes, record the new version and upload it:
+
+```bash
+uv run dvc add data/raw/transfermarkt data/raw/datahub data/raw/goal_api
+git add data/raw/*.dvc
+uv run dvc push
+```
+
+## Run the pipeline
+
+The processing steps are DVC stages, declared in `dvc.yaml`. Run them with:
+
+```bash
+uv run dvc repro
+```
+
+DVC runs only the stages whose code or input data changed since the last run, and records the hash of every output in `dvc.lock`. The stages so far:
+
+| Stage | Input | Output |
+| --- | --- | --- |
+| `clean` | raw GOAL API rounds, DataHub results | `matches`, `appearances`, `team_stats`, `results_history` in `data/interim/`, `reports/cleaning.json` |
+| `elo` | `matches`, `results_history`, `params.yaml` (`elo`) | `team_elo` (pre-match ratings), `team_ratings` (current ratings) in `data/interim/`, `reports/elo.json` |
+| `snapshots` | `matches`, `appearances`, `params.yaml` (`snapshots`) | `player_snapshots` in `data/interim/` (one row per roster player per team match, pre-match features and outcomes), `reports/snapshots.json` |
+| `features` | `player_snapshots`, `matches`, `team_elo` | `features` in `data/processed/` (snapshots plus team and opponent Elo, recent goals, calendar), `reports/features.json` |
+| `evaluate` | `features`, `params.yaml` (`evaluation`, `lightgbm`) | walk-forward scores of the baselines, the linear models and LightGBM for the five targets (plays, goals, assists, yellow and red card) in `reports/evaluation.json`; runs logged to MLflow |
+| `ablation` | `features`, `params.yaml` (`evaluation`, `lightgbm`) | change in skill of the production model of each target without each feature group in `reports/ablation.json`; runs logged to MLflow |
+| `train` | `features`, `reports/evaluation.json`, `params.yaml` (`lightgbm`, `registry`) | the chosen model of each target trained on every match played, in `models/`; registered in MLflow as `mister-<target>` with `champion` and `challenger` aliases; `reports/train.json` |
+| `predict` | fixtures of the next round, `matches`, `appearances`, `team_elo`, `team_ratings`, champion models | `predictions.parquet` in `data/processed/` (one row per roster player: chance of playing, expected goals and assists, chance of a yellow and a red card), `reports/predictions.json` |
+| `score` | `predictions.parquet`, `params.yaml` (`scoring`) | `scores.parquet` in `data/processed/` (expected goals conceded per team, expected fantasy points as an outfield player and as a goalkeeper), `reports/scores.json` |
+
+`reports/cleaning.json` counts what the cleaning changed or flagged (duplicate matches, repeated goals, dropped substitutions, score mismatches); `reports/elo.json` holds the Brier score of the Elo forecasts against a constant forecast. Compare the metrics with the last committed version with:
+
+```bash
+uv run dvc metrics diff
+```
+
+Hyperparameters live in `params.yaml`. To try a different value without editing the file, run an experiment and compare it with the others:
+
+```bash
+uv run dvc exp run --set-param elo.k=30
+uv run dvc exp show --only-changed --sort-by brier --sort-order asc
+```
+
+Run experiments one at a time as above: on Windows the experiment queue (`dvc exp run --queue`) may never start its workers. To keep the best experiment, apply it with `uv run dvc exp apply <name>` and commit `params.yaml`, `dvc.lock` and the metrics.
+
+After a run, upload the new outputs with `uv run dvc push` and commit `dvc.lock`.
+
+## Track the experiments
+
+The `evaluate` stage logs every model and every test season to MLflow. By default the runs are stored locally in `mlflow.db` (ignored by Git); set `MLFLOW_TRACKING_URI` in `.env` to use a remote server instead. Browse them with:
+
+```bash
+uv run mlflow ui --backend-store-uri sqlite:///mlflow.db
+```
+
+Then open <http://127.0.0.1:5000> and the `walk-forward` experiment: one parent run per target and model, with one nested run per test season.
 
 ## Run the checks
 
