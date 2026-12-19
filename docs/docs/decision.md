@@ -2,6 +2,24 @@
 
 Each entry records a decision, why it was taken and what it changes. Newest first.
 
+## 2026-12-19 · Point-in-time and behavioral tests
+ 
+**Context.** Unit tests checked each function on hand-made examples. Two risks were not covered: a feature that looks at the match it predicts or at a later one, which would inflate every score without any visible error, and models that score well on average but behave against common sense on single players.
+ 
+**Decision.**
+ 
+- A point-in-time test rebuilds the Elo ratings, snapshots and features on the synthetic data, then changes every match from a cutoff onwards (results, goals, minutes, cards, missing players) and rebuilds again. The features and pre-match ratings of every row up to the cutoff, the cutoff match included, must be identical. A second check removes the later matches and expects the same rows. Removing the `shift` from the player form, the team context or the last red card, on purpose, makes the test fail.
+- Behavioral tests, in the style of CheckList, train the production model classes on the synthetic data:
+  - minimum functionality: players who never played get a much lower chance of playing (0.14 against 0.87 for regulars) and almost no expected goals; probabilities stay between 0 and 1;
+  - invariance: identifiers (player, match, teams) and row order do not change the predictions of any champion;
+  - direction: full recent form raises the chance of playing (0.83 against 0.23), a stronger opponent lowers the expected goals, a better scoring record raises them, more recent bookings raise the chance of a yellow card.
+- Directional checks compare average predictions over all rows rather than single rows, because tree models are not monotonic in each feature.
+ 
+**Consequences.**
+ 
+- A future change that leaks information from the future, or that makes a model react the wrong way, fails in CI.
+- The behavioral tests run on models trained on synthetic data, with the same classes and code as production; on the real data the opponent effect is small (feature ablation), so the directional checks are not repeated there.
+
 ## 2026-12-19 · Synthetic test data and continuous integration
  
 **Context.** The GOAL API data cannot leave the private DVC remote, so an automatic check on GitHub has no data to work on. The unit tests covered each stage alone, not whether the stages fit together.
