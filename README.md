@@ -1,61 +1,66 @@
-# mister
+# Mister
 
-<a target="_blank" href="https://cookiecutter-data-science.drivendata.org/">
-    <img src="https://img.shields.io/badge/CCDS-Project%20template-328F97?logo=cookiecutter" />
-</a>
+[![CI](https://github.com/ViLAB998/mister/actions/workflows/ci.yml/badge.svg)](https://github.com/ViLAB998/mister/actions/workflows/ci.yml)
 
-a se4ai project for a fanantafootball predictor with ai
+Mister predicts how every Serie A player is likely to perform in the next round and turns the predictions into fantasy-football advice. It is the project work for *Software Engineering for AI-enabled Systems* (University of Bari, 2026/27).
 
-## Project Organization
+For each player in a team's roster it estimates the chance of playing, the expected goals and assists, and the chance of a yellow and a red card, then combines them into expected fantasy points.
+
+## Pipeline
+
+The offline pipeline is a sequence of DVC stages, with data on a private remote and experiments tracked in MLflow:
 
 ```
-├── LICENSE            <- Open-source license if one is chosen
-├── Makefile           <- Makefile with convenience commands like `make data` or `make train`
-├── README.md          <- The top-level README for developers using this project.
-├── data
-│   ├── external       <- Data from third party sources.
-│   ├── interim        <- Intermediate data that has been transformed.
-│   ├── processed      <- The final, canonical data sets for modeling.
-│   └── raw            <- The original, immutable data dump.
-│
-├── docs               <- A default mkdocs project; see www.mkdocs.org for details
-│
-├── models             <- Trained and serialized models, model predictions, or model summaries
-│
-├── notebooks          <- Jupyter notebooks. Naming convention is a number (for ordering),
-│                         the creator's initials, and a short `-` delimited description, e.g.
-│                         `1.0-jqp-initial-data-exploration`.
-│
-├── pyproject.toml     <- Project configuration file with package metadata for 
-│                         mister and configuration for tools like black
-│
-├── references         <- Data dictionaries, manuals, and all other explanatory materials.
-│
-├── reports            <- Generated analysis as HTML, PDF, LaTeX, etc.
-│   └── figures        <- Generated graphics and figures to be used in reporting
-│
-├── requirements.txt   <- The requirements file for reproducing the analysis environment, e.g.
-│                         generated with `pip freeze > requirements.txt`
-│
-├── setup.cfg          <- Configuration file for flake8
-│
-└── mister   <- Source code for use in this project.
-    │
-    ├── __init__.py             <- Makes mister a Python module
-    │
-    ├── config.py               <- Store useful variables and configuration
-    │
-    ├── dataset.py              <- Scripts to download or generate data
-    │
-    ├── features.py             <- Code to create features for modeling
-    │
-    ├── modeling                
-    │   ├── __init__.py 
-    │   ├── predict.py          <- Code to run model inference with trained models          
-    │   └── train.py            <- Code to train models
-    │
-    └── plots.py                <- Code to create visualizations
+validate → clean → elo → snapshots → features → evaluate → ablation → train → predict → score
 ```
 
---------
+| Stage | What it does |
+| --- | --- |
+| `validate` | checks the raw data with Great Expectations and stops the pipeline on critical problems |
+| `clean` | cleans the GOAL API rounds and the DataHub results |
+| `elo` | rates every team before each match |
+| `snapshots`, `features` | one row per roster player and match, with features from earlier matches only |
+| `evaluate`, `ablation` | walk-forward evaluation of baselines, linear models and LightGBM on five targets |
+| `train` | trains the chosen model of each target and registers it in MLflow as champion or challenger |
+| `predict`, `score` | predictions and expected fantasy points for the next round |
 
+## Quick start
+
+```bash
+uv sync
+uv run pre-commit install
+uv run dvc pull
+uv run dvc repro
+uv run pytest
+```
+
+`dvc pull` needs read access to the data remote; without it, the data can be downloaded again from the original sources. The tests do not need the data: they run the whole pipeline on synthetic data generated on the fly. See [Getting started](docs/docs/getting-started.md).
+
+## Documentation
+
+The documentation is in `docs/` and is built with MkDocs (`uv run mkdocs serve -f docs/mkdocs.yml`):
+
+- [Getting started](docs/docs/getting-started.md): environment, secrets, data and pipeline
+- [Requirements](docs/docs/requirements.md) and [ML Canvas](docs/docs/ml_canvas.md)
+- [Decisions](docs/docs/decision.md): every choice made so far and why
+
+## Project structure
+
+```
+├── data/                  raw, interim and processed data, versioned with DVC
+├── docs/                  MkDocs documentation
+├── models/                trained models, versioned with DVC
+├── notebooks/             exploration and diagnosis notebooks
+├── reports/               metrics of every stage, committed to Git
+├── scripts/               development helpers
+├── tests/                 unit tests
+├── mister/
+│   ├── dataset.py         downloads from GOAL API, DataHub and Transfermarkt
+│   ├── clean.py, elo.py, snapshot.py, features.py
+│   ├── modeling/          evaluate, ablation, train, predict, score
+│   ├── domain/            pure domain code: teams, ScoreEngine
+│   ├── application/       ports of the application
+│   └── adapters/          implementations of the ports
+├── dvc.yaml, dvc.lock     pipeline and versions of its outputs
+└── params.yaml            parameters of every stage
+```

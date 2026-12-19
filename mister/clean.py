@@ -26,25 +26,18 @@ Match = dict[str, Any]
 
 @dataclass
 class Report:
-    """Counts of everything the cleaning changed or flagged."""
-
     counts: Counter = field(default_factory=Counter)
 
     def add(self, name: str, n: int = 1) -> None:
         self.counts[name] += n
 
 
-# ---------------------------------------------------------------- parsing helpers
-
-
 def minute(value: Any) -> int | None:
-    """Base minute of '45', '45+2' or 'Pen 90+3'; None for missing or invalid values."""
     found = TIME.search(str(value)) if value is not None else None
     return int(found.group(1)) if found else None
 
 
 def split_suffix(name: str | None) -> tuple[str | None, str | None]:
-    """'J. Doe (o.g.)' -> ('J. Doe', 'o.g.')."""
     if not name:
         return name, None
     found = NAME_SUFFIX.search(name)
@@ -54,12 +47,10 @@ def split_suffix(name: str | None) -> tuple[str | None, str | None]:
 
 
 def score_key(score: Any) -> str:
-    """'[2 - 1]' and '2 - 1' are the same partial score."""
     return str(score or "").strip("[] ")
 
 
 def number(value: Any) -> float | None:
-    """'55%' -> 55.0, '12' -> 12.0, anything else -> None."""
     try:
         return float(str(value).strip().rstrip("%"))
     except ValueError:
@@ -74,11 +65,7 @@ def final_score(match: Match) -> tuple[int, int]:
     return int(match["homeTeamFtScore"] or 0), int(match["awayTeamFtScore"] or 0)
 
 
-# ---------------------------------------------------------------- goals
-
-
 def unique_goals(match: Match, report: Report) -> list[Match]:
-    """Goal events without repetitions (same minute, side, scorer and partial score)."""
     seen, goals = set(), []
     for event in match.get("events") or []:
         if event.get("type") != "GOAL":
@@ -103,14 +90,7 @@ def goal_count(goals: list[Match]) -> tuple[int, int]:
     return home, len(goals) - home
 
 
-# ---------------------------------------------------------------- matches
-
-
 def deduplicate(matches: list[Match], report: Report) -> list[Match]:
-    """One match per season, home and away team.
-
-    Prefer the copy whose goal events add up to the final score, then the most recently updated.
-    """
     groups: dict[tuple, list[Match]] = {}
     for match in matches:
         groups.setdefault(
@@ -148,11 +128,7 @@ def match_row(match: Match, goals: list[Match]) -> dict[str, Any]:
     }
 
 
-# ---------------------------------------------------------------- appearances
-
-
 def appearance_rows(match: Match, goals: list[Match], report: Report) -> list[dict[str, Any]]:
-    """One row per player in the squad list of a match, unused substitutes included."""
     players: dict[str, dict[str, Any]] = {}
     coaches = set()
     for entry in match.get("lineups") or []:
@@ -181,7 +157,7 @@ def appearance_rows(match: Match, goals: list[Match], report: Report) -> list[di
 
     for sub in match.get("substitutions") or []:
         parts = [p.strip() for p in str(sub.get("substitutionPlayerId") or "").split("|")]
-        off, on = (parts + [None, None])[:2]
+        off, on = [*parts, None, None][:2]
         if off not in players or on not in players or players[on]["started"]:
             report.add("substitutions dropped")
             continue
@@ -270,11 +246,7 @@ def appearance_rows(match: Match, goals: list[Match], report: Report) -> list[di
     return rows
 
 
-# ---------------------------------------------------------------- team statistics
-
-
 def team_stat_rows(match: Match) -> list[dict[str, Any]]:
-    """Full-match team statistics in long format; repeated statistics keep the last value."""
     stats: dict[tuple[str, str], float | None] = {}
     for stat in match.get("statistics") or []:
         if stat.get("half") != "full":
@@ -289,11 +261,7 @@ def team_stat_rows(match: Match) -> list[dict[str, Any]]:
     ]
 
 
-# ---------------------------------------------------------------- DataHub results
-
-
 def results_history(datahub_dir: Path, last_season: int) -> pd.DataFrame:
-    """Team results from the DataHub season files up to ``last_season`` (first year)."""
     frames = []
     for path in sorted(datahub_dir.glob("season-*.csv")):
         code = path.stem.removeprefix("season-")
@@ -315,9 +283,6 @@ def results_history(datahub_dir: Path, last_season: int) -> pd.DataFrame:
             ).dropna(subset=["home_team", "away_team"])
         )
     return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
-
-
-# ---------------------------------------------------------------- stage
 
 
 def load_rounds(goal_api_dir: Path) -> list[Match]:

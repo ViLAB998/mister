@@ -1,0 +1,160 @@
+{
+  "tables": {
+    "matches": {
+      "rows": 2050,
+      "checks": {
+        "id_present": {
+          "success": true,
+          "critical": true,
+          "unexpected_percent": 0.0
+        },
+        "season_readable": {
+          "success": true,
+          "critical": true,
+          "unexpected_percent": 0.0
+        },
+        "round_readable": {
+          "success": true,
+          "critical": true,
+          "unexpected_percent": 0.0
+        },
+        "kickoff_readable": {
+          "success": true,
+          "critical": true,
+          "unexpected_percent": 0.0
+        },
+        "home_team_present": {
+          "success": true,
+          "critical": true,
+          "unexpected_percent": 0.0
+        },
+        "away_team_present": {
+          "success": true,
+          "critical": true,
+          "unexpected_percent": 0.0
+        },
+        "teams_differ": {
+          "success": true,
+          "critical": true,
+          "unexpected_percent": 0.0
+        },
+        "round_in_range": {
+          "success": true,
+          "critical": true,
+          "unexpected_percent": 0.0
+        },
+        "home_goals_in_range": {
+          "success": true,
+          "critical": true,
+          "unexpected_percent": 0.0
+        },
+        "away_goals_in_range": {
+          "success": true,
+          "critical": true,
+          "unexpected_percent": 0.0
+        },
+        "id_unique": {
+          "success": true,
+          "critical": false,
+          "unexpected_percent": 0.0
+        },
+        "one_match_per_pair_and_season": {
+          "success": true,
+          "critical": false,
+          "unexpected_percent": 0.976
+        },
+        "goal_events_match_score": {
+          "success": true,
+          "critical": false,
+          "unexpected_percent": 0.39
+        },
+        "finished": {
+          "success": true,
+          "critical": false,
+          "unexpected_percent": 0.0
+        },
+        "score_present": {
+          "success": true,
+          "critical": false,
+          "unexpected_percent": 0.0
+        },
+        "kickoff_in_season": {
+          "success": true,
+          "critical": false,
+          "unexpected_percent": 0.0
+        }
+      }
+    },
+    "lineups": {
+      "rows": 98945,
+      "checks": {
+        "known_types": {
+          "success": true,
+          "critical": false,
+          "unexpected_percent": 0.0
+        },
+        "known_sides": {
+          "success": true,
+          "critical": true,
+          "unexpected_percent": 0.0
+        }
+      }
+    },
+    "starters": {
+      "rows": 4100,
+      "checks": {
+        "eleven_starters": {
+          "success": true,
+          "critical": false,
+          "unexpected_percent": 0.0
+        }
+      }
+    },
+    "events": {
+      "rows": 32879,
+      "checks": {
+        "minute_readable": {
+          "success": true,
+          "critical": false,
+          "unexpected_percent": 0.003
+        },
+        "minute_in_range": {
+          "success": true,
+          "critical": false,
+          "unexpected_percent": 0.0
+        },
+        "known_cards": {
+          "success": true,
+          "critical": false,
+          "unexpected_percent": 0.0
+        }
+      }
+    },
+    "datahub": {
+      "rows": 4180,
+      "checks": {
+        "date_readable": {
+          "success": true,
+          "critical": true,
+          "unexpected_percent": 0.0
+        },
+        "teams_present": {
+          "success": true,
+          "critical": false,
+          "unexpected_percent": 0.0
+        },
+        "goals_in_range": {
+          "success": true,
+          "critical": true,
+          "unexpected_percent": 0.0
+        }
+      }
+    }
+  },
+  "failed": [],
+  "warnings": [
+    "events.minute_readable",
+    "matches.goal_events_match_score",
+    "matches.one_match_per_pair_and_season"
+  ]
+}

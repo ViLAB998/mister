@@ -17,6 +17,8 @@ uv run pre-commit install
 
 `uv sync` creates the virtual environment in `.venv` with the exact versions locked in `uv.lock`, including the development tools.
 
+`pre-commit install` runs the checks of `.pre-commit-config.yaml` before every commit. Ruff formats the staged Python files, fixes what it can and adds the fixes to the commit, so formatting never stops a commit; the commit stops only for errors that need a manual fix, large files, private keys, merge conflict markers and invalid YAML, TOML or JSON.
+
 ## Configure the secrets
 
 Create a file named `.env` in the project root. It is ignored by Git and must never be committed.
@@ -92,6 +94,7 @@ DVC runs only the stages whose code or input data changed since the last run, an
 
 | Stage | Input | Output |
 | --- | --- | --- |
+| `validate` | raw GOAL API rounds, DataHub results | `reports/validation.json`: result of every expectation; the stage fails, and the pipeline stops, if a critical one fails |
 | `clean` | raw GOAL API rounds, DataHub results | `matches`, `appearances`, `team_stats`, `results_history` in `data/interim/`, `reports/cleaning.json` |
 | `elo` | `matches`, `results_history`, `params.yaml` (`elo`) | `team_elo` (pre-match ratings), `team_ratings` (current ratings) in `data/interim/`, `reports/elo.json` |
 | `snapshots` | `matches`, `appearances`, `params.yaml` (`snapshots`) | `player_snapshots` in `data/interim/` (one row per roster player per team match, pre-match features and outcomes), `reports/snapshots.json` |

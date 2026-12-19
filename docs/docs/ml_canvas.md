@@ -1,4 +1,4 @@
-# Mister-lite — ML Canvas
+# ML Canvas
 
 Template: Machine Learning Canvas v1.2 (L. Dorard). The boxes are listed in the order of the template: the value proposition at the centre, the prediction side on the left, the learning side on the right.
 

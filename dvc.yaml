@@ -1,10 +1,22 @@
 stages:
+  validate:
+    cmd: python -m mister.validate
+    deps:
+      - mister/validate.py
+      - mister/clean.py
+      - data/raw/goal_api
+      - data/raw/datahub
+    metrics:
+      - reports/validation.json:
+          cache: false
+
   clean:
     cmd: python -m mister.clean
     deps:
       - mister/clean.py
       - data/raw/goal_api
       - data/raw/datahub
+      - reports/validation.json
     outs:
       - data/interim/matches.parquet
       - data/interim/appearances.parquet

@@ -2,6 +2,58 @@
 
 Each entry records a decision, why it was taken and what it changes. Newest first.
 
+## 2026-12-19 · Validation of the raw data with Great Expectations
+ 
+**Context.** The cleaning stage tolerates and counts many anomalies of the GOAL API data (repeated goals, duplicate matches, unknown scorers), but it would also accept data broken in ways that make every later result wrong, such as a team playing itself, an unreadable date or an impossible score, without stopping.
+ 
+**Decision.** A `validate` stage runs before `clean` and checks the raw data with Great Expectations (GX Core, ephemeral context: the expectations live in the code, versioned with Git). The raw JSON and CSV files are flattened into five tables: matches, lineup entries, starters per team, events and DataHub results.
+ 
+- Critical expectations stop the pipeline: identifiers, season, round, kickoff and teams present and readable; home and away team different; round between 1 and 38; goals between 0 and 15; lineup sides home or away; readable DataHub dates and valid goals.
+- Other expectations are warnings, with a tolerance (`mostly`) where the source is known to be imperfect: one match per pair of teams and season (the source lists a few matches twice, with different identifiers), goal events consistent with the final score, unique identifiers, finished status, score present, kickoff within its season, 11 starters per team, readable event minutes, known card and lineup types.
+- `reports/validation.json` records, for every expectation, whether it passed and the share of unexpected rows; `clean` depends on it, so it runs only after a successful validation.
+ 
+**Result** (2,050 raw matches, 98,945 lineup entries, 32,879 events, 4,180 DataHub results). Every critical expectation passes. Three warnings: 0.98% of the matches belong to a pair of teams listed twice in a season (the 10 duplicates that cleaning removes, counted with both copies), 0.39% have goal events that disagree with the final score (8 raw matches, 6 after removing duplicates), and 1 event in 32,879 has an unreadable minute. The match identifiers are unique: duplicates cannot be found by identifier.
+ 
+**Consequences.**
+ 
+- Broken data stops the pipeline at the first stage, with the name of the failed expectation, instead of producing plausible but wrong models.
+- Known anomalies stay visible as warnings without blocking every run. The duplicates are close to the 1% tolerance: a few more would make that expectation fail, still as a warning, which is the signal to look at the source again.
+- Great Expectations is a large dependency, which makes the installation, also in CI, slower.
+
+## 2026-12-19 · Point-in-time and behavioral tests
+ 
+**Context.** Unit tests checked each function on hand-made examples. Two risks were not covered: a feature that looks at the match it predicts or at a later one, which would inflate every score without any visible error, and models that score well on average but behave against common sense on single players.
+ 
+**Decision.**
+ 
+- A point-in-time test rebuilds the Elo ratings, snapshots and features on the synthetic data, then changes every match from a cutoff onwards (results, goals, minutes, cards, missing players) and rebuilds again. The features and pre-match ratings of every row up to the cutoff, the cutoff match included, must be identical. A second check removes the later matches and expects the same rows. Removing the `shift` from the player form, the team context or the last red card, on purpose, makes the test fail.
+- Behavioral tests, in the style of CheckList, train the production model classes on the synthetic data:
+  - minimum functionality: players who never played get a much lower chance of playing (0.14 against 0.87 for regulars) and almost no expected goals; probabilities stay between 0 and 1;
+  - invariance: identifiers (player, match, teams) and row order do not change the predictions of any champion;
+  - direction: full recent form raises the chance of playing (0.83 against 0.23), a stronger opponent lowers the expected goals, a better scoring record raises them, more recent bookings raise the chance of a yellow card.
+- Directional checks compare average predictions over all rows rather than single rows, because tree models are not monotonic in each feature.
+ 
+**Consequences.**
+ 
+- A future change that leaks information from the future, or that makes a model react the wrong way, fails in CI.
+- The behavioral tests run on models trained on synthetic data, with the same classes and code as production; on the real data the opponent effect is small (feature ablation), so the directional checks are not repeated there.
+
+## 2026-12-19 · Synthetic test data and continuous integration
+ 
+**Context.** The GOAL API data cannot leave the private DVC remote, so an automatic check on GitHub has no data to work on. The unit tests covered each stage alone, not whether the stages fit together.
+ 
+**Decision.**
+ 
+- A test helper (`tests/synthetic_data.py`) writes synthetic raw data in the format of the real sources: GOAL API rounds with lineups, substitutions, goals, assists and cards, DataHub results and the fixtures of the next round. It simulates 6 invented teams over 6 seasons of 10 rounds, with team strengths, player roles, goal and assist rates, chances of starting and of being booked, and one transfer per team each season. The same seed gives the same data. It belongs to the tests, not to the package: the project is meant to run on its own data, and the generator only serves the checks.
+- An end-to-end test generates the data in a temporary folder and runs every stage in order, from `clean` to `score`, with fewer LightGBM trees and a temporary MLflow store; it takes about 15 seconds.
+- A GitHub Actions workflow runs Ruff (lint and format check) and every test on each pull request and on pushes to `main` and to the milestone branches, with the exact versions of `uv.lock`.
+ 
+**Consequences.**
+ 
+- Every change is checked on GitHub without access to the real data.
+- The synthetic data proves that the stages work and fit together, not that the models are good: its scores say nothing about the real data. The Poisson regression, for example, is unstable on its 6,000 rows.
+- The DVC pipeline itself (`dvc repro`) still runs only where the data is available.
+
 ## 2026-12-13 · Expected fantasy score: fixed base vote and league rules as input
  
 **Context.** The fantasy score of a player is the newspaper vote plus bonuses and penalties. The data has no newspaper votes and does not say who is a goalkeeper.
