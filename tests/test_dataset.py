@@ -38,10 +38,10 @@ class FakeClient:
 def fixtures_for(rounds, per_round=2, pending_round=None):
     fixtures = []
     for number in rounds:
-        for i in range(per_round):
-            fixtures.append(
-                {"id": f"{number}-{i}", "matchRound": str(number), "matchStatus": "FINISHED"}
-            )
+        fixtures.extend(
+            {"id": f"{number}-{i}", "matchRound": str(number), "matchStatus": "FINISHED"}
+            for i in range(per_round)
+        )
         if number == pending_round:
             fixtures.append(
                 {"id": f"{number}-late", "matchRound": str(number), "matchStatus": "POSTPONED"}
@@ -147,7 +147,8 @@ def test_download_next_round_saves_the_pending_fixtures(tmp_path):
 
     assert download_next_round(client, 2026, dest) == 16
     saved = json.loads(dest.read_text(encoding="utf-8"))
-    assert saved["season"] == 2026 and saved["round"] == 16
+    assert saved["season"] == 2026
+    assert saved["round"] == 16
     assert [fixture["id"] for fixture in saved["fixtures"]] == ["16-0", "16-1", "16-2"]
     assert client.listed == [(date(2026, 7, 1), date(2027, 6, 30))]
     assert client.requests_made == 4

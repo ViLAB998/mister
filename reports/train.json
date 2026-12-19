@@ -7,9 +7,9 @@
     "seasons": "2021-2026",
     "features": 39,
     "registered_model": "mister-played",
-    "version": "2",
+    "version": "3",
     "promoted": true,
-    "champion_version": "2"
+    "champion_version": "3"
   },
   "goals": {
     "model": "lightgbm",
@@ -19,9 +19,9 @@
     "seasons": "2021-2026",
     "features": 39,
     "registered_model": "mister-goals",
-    "version": "2",
+    "version": "3",
     "promoted": true,
-    "champion_version": "2"
+    "champion_version": "3"
   },
   "assists": {
     "model": "lightgbm",
@@ -31,9 +31,9 @@
     "seasons": "2021-2026",
     "features": 39,
     "registered_model": "mister-assists",
-    "version": "2",
+    "version": "3",
     "promoted": true,
-    "champion_version": "2"
+    "champion_version": "3"
   },
   "yellow_card": {
     "model": "logistic",
@@ -43,9 +43,9 @@
     "seasons": "2021-2026",
     "features": 39,
     "registered_model": "mister-yellow-card",
-    "version": "2",
+    "version": "3",
     "promoted": true,
-    "champion_version": "2"
+    "champion_version": "3"
   },
   "sent_off": {
     "model": "rate_x_played",
@@ -55,8 +55,8 @@
     "seasons": "2021-2026",
     "features": 0,
     "registered_model": "mister-sent-off",
-    "version": "2",
+    "version": "3",
     "promoted": true,
-    "champion_version": "2"
+    "champion_version": "3"
   }
 }

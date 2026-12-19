@@ -152,7 +152,8 @@ def test_upcoming_features_cover_the_rosters_of_both_teams():
     assert a1["goals_last3"] == 1
     assert a1["career_goals"] == 6
     assert a1["home"] == 0
-    assert a1["team_elo"] == 1600.0 and a1["opponent_elo"] == 1400.0
+    assert a1["team_elo"] == 1600.0
+    assert a1["opponent_elo"] == 1400.0
     assert (a1["team"], a1["opponent"]) == ("Alpha", "Beta")
     assert table.set_index("player_key").loc["a2", "played_last10"] == 0
 

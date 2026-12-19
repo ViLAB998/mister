@@ -82,9 +82,6 @@ def rows_by_key(match, report=None):
     }
 
 
-# ---------------------------------------------------------------- parsing
-
-
 @pytest.mark.parametrize(
     ("value", "expected"),
     [("45", 45), ("45+2", 45), ("Pen 90+3", 90), ("-5", None), (None, None), ("", None)],
@@ -109,9 +106,6 @@ def test_number():
     assert number("55%") == 55.0
     assert number("12") == 12.0
     assert number("n/a") is None
-
-
-# ---------------------------------------------------------------- matches and goals
 
 
 def test_repeated_goals_are_removed_even_with_a_bracketed_score():
@@ -142,9 +136,6 @@ def test_deduplicate_breaks_ties_with_the_latest_update():
     assert [m["id"] for m in deduplicate([old, new], Report())] == ["new"]
 
 
-# ---------------------------------------------------------------- appearances
-
-
 def test_goals_assists_and_penalties():
     events = [
         goal("home", "h1", assist="h2"),
@@ -170,7 +161,7 @@ def test_minutes_from_substitutions():
         substitutions=[
             {"time": "60", "substitutionPlayerId": "h2 | h3"},
             {"time": "80", "substitutionPlayerId": "h3 | h4"},
-            {"time": "70", "substitutionPlayerId": "h1 | h2"},  # h2 already started: dropped
+            {"time": "70", "substitutionPlayerId": "h1 | h2"},
         ]
     )
     report = Report()
@@ -237,9 +228,6 @@ def test_team_goals_and_goals_conceded():
     )
 
 
-# ---------------------------------------------------------------- team statistics and history
-
-
 def test_team_stats_keep_full_match_values_only():
     statistics = [
         {"type": "Ball Possession", "home": "55%", "away": "45%", "half": "full"},
@@ -268,15 +256,13 @@ def test_results_history_reads_seasons_up_to_the_last(tmp_path):
     assert history["away_goals"].tolist() == [1, 0]
 
 
-# ---------------------------------------------------------------- stage
-
-
 def test_clean_matches_flags_score_mismatches():
     report = Report()
     tables = clean_matches([make_match(), make_match("m2", homeTeamId="X", home_goals=3)], report)
 
     matches = tables["matches"].set_index("match_id")
-    assert matches.loc["m2", "score_mismatch"] and not matches.loc["m1", "score_mismatch"]
+    assert matches.loc["m2", "score_mismatch"]
+    assert not matches.loc["m1", "score_mismatch"]
     assert isinstance(matches["kickoff_utc"].dtype, pd.DatetimeTZDtype)
     assert str(matches["kickoff_utc"].dt.tz) == "UTC"
     assert report.counts["score mismatches flagged"] == 1
