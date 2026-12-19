@@ -4,7 +4,16 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-REPORTS = ["cleaning", "elo", "snapshots", "features", "evaluation", "ablation", "train"]
+REPORTS = [
+    "validation",
+    "cleaning",
+    "elo",
+    "snapshots",
+    "features",
+    "evaluation",
+    "ablation",
+    "train",
+]
 
 
 def report(root: Path, name: str) -> dict:

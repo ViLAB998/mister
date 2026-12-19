@@ -17,6 +17,10 @@ stages:
       hash: md5
       md5: 440b37e41fc018a79e2502513e85f06a
       size: 12869
+    - path: reports/validation.json
+      hash: md5
+      md5: b3450350ce3393dd3b81a8bee84a59b1
+      size: 3965
     outs:
     - path: data/interim/appearances.parquet
       hash: md5
@@ -364,3 +368,29 @@ stages:
       hash: md5
       md5: 7fcbb4a4cb3862130679b65784b3095c
       size: 325
+  validate:
+    cmd: python -m mister.validate
+    deps:
+    - path: data/raw/datahub
+      hash: md5
+      md5: bcde8be35f4261fde6f1eebf96d24daf.dir
+      size: 278410
+      nfiles: 11
+    - path: data/raw/goal_api
+      hash: md5
+      md5: 75b92d6b6349fb7dd2cbc5d1e986f346.dir
+      size: 77834914
+      nfiles: 204
+    - path: mister/clean.py
+      hash: md5
+      md5: 440b37e41fc018a79e2502513e85f06a
+      size: 12869
+    - path: mister/validate.py
+      hash: md5
+      md5: 7cbebaca65454c49ce3ad8cb1146883f
+      size: 11702
+    outs:
+    - path: reports/validation.json
+      hash: md5
+      md5: b3450350ce3393dd3b81a8bee84a59b1
+      size: 3965
