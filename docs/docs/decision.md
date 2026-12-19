@@ -2,6 +2,22 @@
 
 Each entry records a decision, why it was taken and what it changes. Newest first.
 
+## 2026-12-19 · Synthetic test data and continuous integration
+ 
+**Context.** The GOAL API data cannot leave the private DVC remote, so an automatic check on GitHub has no data to work on. The unit tests covered each stage alone, not whether the stages fit together.
+ 
+**Decision.**
+ 
+- A test helper (`tests/synthetic_data.py`) writes synthetic raw data in the format of the real sources: GOAL API rounds with lineups, substitutions, goals, assists and cards, DataHub results and the fixtures of the next round. It simulates 6 invented teams over 6 seasons of 10 rounds, with team strengths, player roles, goal and assist rates, chances of starting and of being booked, and one transfer per team each season. The same seed gives the same data. It belongs to the tests, not to the package: the project is meant to run on its own data, and the generator only serves the checks.
+- An end-to-end test generates the data in a temporary folder and runs every stage in order, from `clean` to `score`, with fewer LightGBM trees and a temporary MLflow store; it takes about 15 seconds.
+- A GitHub Actions workflow runs Ruff (lint and format check) and every test on each pull request and on pushes to `main` and to the milestone branches, with the exact versions of `uv.lock`.
+ 
+**Consequences.**
+ 
+- Every change is checked on GitHub without access to the real data.
+- The synthetic data proves that the stages work and fit together, not that the models are good: its scores say nothing about the real data. The Poisson regression, for example, is unstable on its 6,000 rows.
+- The DVC pipeline itself (`dvc repro`) still runs only where the data is available.
+
 ## 2026-12-13 · Expected fantasy score: fixed base vote and league rules as input
  
 **Context.** The fantasy score of a player is the newspaper vote plus bonuses and penalties. The data has no newspaper votes and does not say who is a goalkeeper.
