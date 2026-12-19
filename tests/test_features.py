@@ -97,12 +97,14 @@ def test_feature_columns_exclude_ids_and_outcomes():
     snapshots = build_snapshots(matches, make_appearances(matches), SnapshotParams())
     features = feature_columns(build_features(snapshots, matches, make_elo(matches)))
 
-    assert "team_elo" in features and "played_last3" in features
+    assert "team_elo" in features
+    assert "played_last3" in features
     assert not set(features) & set(OUTCOMES)
     assert not {"career_minutes", "career_goals", "career_assists", "history_matches"} & set(
         features
     )
-    assert "player_key" not in features and "match_id" not in features
+    assert "player_key" not in features
+    assert "match_id" not in features
 
 
 def test_auxiliary_totals_stay_in_the_table():

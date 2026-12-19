@@ -17,6 +17,8 @@ uv run pre-commit install
 
 `uv sync` creates the virtual environment in `.venv` with the exact versions locked in `uv.lock`, including the development tools.
 
+`pre-commit install` runs the checks of `.pre-commit-config.yaml` before every commit. Ruff formats the staged Python files, fixes what it can and adds the fixes to the commit, so formatting never stops a commit; the commit stops only for errors that need a manual fix, large files, private keys, merge conflict markers and invalid YAML, TOML or JSON.
+
 ## Configure the secrets
 
 Create a file named `.env` in the project root. It is ignored by Git and must never be committed.

@@ -1,8 +1,8 @@
-# Mister-lite — Requirements
+# Mister — Requirements
  
 ## Context
  
-Mister-lite helps a fantasy-football manager playing a Serie A league. It predicts how each player is likely to perform in the next round and turns these predictions into practical advice: which players to field and how much to bid at auction.
+Mister helps a fantasy-football manager playing a Serie A league. It predicts how each player is likely to perform in the next round and turns these predictions into practical advice: which players to field and how much to bid at auction.
  
 ## Functional requirements
  
@@ -126,4 +126,4 @@ The running service is monitored for availability, response times, errors and ch
  
 ## Regulatory classification
  
-Mister-lite is a recommendation system for a game. Under the EU AI Act it is a minimal-risk system: it takes no decisions affecting health, safety or fundamental rights, and the user is always free to ignore its suggestions.
+Mister is a recommendation system for a game. Under the EU AI Act it is a minimal-risk system: it takes no decisions affecting health, safety or fundamental rights, and the user is always free to ignore its suggestions.

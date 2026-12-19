@@ -4,11 +4,11 @@
   "matches": 10,
   "players": 604,
   "champion_versions": {
-    "played": "2",
-    "goals": "2",
-    "assists": "2",
-    "yellow_card": "2",
-    "sent_off": "2"
+    "played": "3",
+    "goals": "3",
+    "assists": "3",
+    "yellow_card": "3",
+    "sent_off": "3"
   },
   "mean": {
     "p_played": 0.497,

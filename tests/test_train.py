@@ -81,7 +81,8 @@ def test_train_fits_the_chosen_model_of_every_target():
         "sent_off": "rate_x_played",
     }
     model, info = trained["played"]
-    assert info["rows"] == 400 and info["seasons"] == "2024-2025"
+    assert info["rows"] == 400
+    assert info["seasons"] == "2024-2025"
     assert model.predict(make_table(rows=10, seed=1)).shape == (10,)
 
 

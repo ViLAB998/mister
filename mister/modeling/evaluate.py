@@ -123,10 +123,10 @@ class Learned(Model):
         return self
 
     def predict(self, test: pd.DataFrame) -> np.ndarray:
-        X = test[self.features].astype(float)
+        features = test[self.features].astype(float)
         if hasattr(self.estimator, "predict_proba"):
-            return self.estimator.predict_proba(X)[:, 1]
-        return self.estimator.predict(X)
+            return self.estimator.predict_proba(features)[:, 1]
+        return self.estimator.predict(features)
 
 
 def linear(estimator):
