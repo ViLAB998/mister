@@ -1,7 +1,7 @@
 import pytest
 from synthetic_data import generate
 
-from mister import clean, elo, features, snapshot
+from mister import clean, elo, features, snapshot, validate
 from mister.config import PROJ_ROOT
 from mister.modeling import ablation, evaluate, predict, score, train
 
@@ -29,6 +29,7 @@ def pipeline(tmp_path_factory):
         )
 
     generate(raw)
+    validate.main(raw / "goal_api", raw / "datahub", reports / "validation.json")
     clean.main(raw / "goal_api", raw / "datahub", interim, reports / "cleaning.json")
     elo.main(interim, interim, params, reports / "elo.json")
     snapshot.main(interim, interim, params, reports / "snapshots.json")

@@ -11,11 +11,12 @@ For each player in a team's roster it estimates the chance of playing, the expec
 The offline pipeline is a sequence of DVC stages, with data on a private remote and experiments tracked in MLflow:
 
 ```
-clean → elo → snapshots → features → evaluate → ablation → train → predict → score
+validate → clean → elo → snapshots → features → evaluate → ablation → train → predict → score
 ```
 
 | Stage | What it does |
 | --- | --- |
+| `validate` | checks the raw data with Great Expectations and stops the pipeline on critical problems |
 | `clean` | cleans the GOAL API rounds and the DataHub results |
 | `elo` | rates every team before each match |
 | `snapshots`, `features` | one row per roster player and match, with features from earlier matches only |
