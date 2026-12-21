@@ -8,8 +8,9 @@ from loguru import logger
 import pandas as pd
 import typer
 
-from mister.clean import Match, Report, goal_count, load_rounds, minute, unique_goals
+from mister.clean import Match, Report, goal_count, load_rounds, minute, number, unique_goals
 from mister.config import RAW_DATA_DIR, REPORTS_DIR
+from mister.domain.roles import lines
 
 app = typer.Typer()
 
@@ -73,11 +74,16 @@ def matches_table(raw: list[Match]) -> pd.DataFrame:
 
 def lineups_table(raw: list[Match]) -> pd.DataFrame:
     rows = [
-        {"match_id": match.get("id"), "side": entry.get("team"), "type": entry.get("type")}
+        {
+            "match_id": match.get("id"),
+            "side": entry.get("team"),
+            "type": entry.get("type"),
+            "slot": number(entry.get("lineupPosition")),
+        }
         for match in raw
         for entry in match.get("lineups") or []
     ]
-    return pd.DataFrame(rows, columns=["match_id", "side", "type"])
+    return pd.DataFrame(rows, columns=["match_id", "side", "type", "slot"])
 
 
 def starters_table(lineups: pd.DataFrame) -> pd.DataFrame:
@@ -86,6 +92,30 @@ def starters_table(lineups: pd.DataFrame) -> pd.DataFrame:
     sides = lineups[lineups["side"].isin(["home", "away"])][["match_id", "side"]].drop_duplicates()
     table = sides.merge(counts.reset_index(), on=["match_id", "side"], how="left")
     return table.fillna({"starters": 0})
+
+
+def formations_table(raw: list[Match], lineups: pd.DataFrame) -> pd.DataFrame:
+    eleven = list(range(1, LINEUP_SIZE + 1))
+    starters = lineups[lineups["type"] == "starting_lineups"]
+    complete = (
+        starters.groupby(["match_id", "side"])["slot"]
+        .apply(lambda slots: sorted(int(slot) for slot in slots.dropna()) == eleven)
+        .rename("slots_complete")
+        .reset_index()
+    )
+    rows = [
+        {
+            "match_id": match.get("id"),
+            "side": side,
+            "system_readable": lines(match.get(f"{side}TeamSystem")) is not None,
+        }
+        for match in raw
+        if match.get("lineups")
+        for side in ("home", "away")
+    ]
+    table = pd.DataFrame(rows, columns=["match_id", "side", "system_readable"])
+    table = table.merge(complete, on=["match_id", "side"], how="left")
+    return table.fillna({"slots_complete": False}).astype({"slots_complete": bool})
 
 
 def events_table(raw: list[Match]) -> pd.DataFrame:
@@ -228,6 +258,16 @@ def checks() -> list[Check]:
             ),
         ),
         Check(
+            "formations",
+            "system_readable",
+            e.ExpectColumnValuesToBeInSet(column="system_readable", value_set=[True], mostly=0.9),
+        ),
+        Check(
+            "formations",
+            "slots_complete",
+            e.ExpectColumnValuesToBeInSet(column="slots_complete", value_set=[True], mostly=0.9),
+        ),
+        Check(
             "events",
             "minute_readable",
             e.ExpectColumnValuesToNotBeNull(column="minute", mostly=0.99),
@@ -264,6 +304,7 @@ def tables(goal_api_dir: Path, datahub_dir: Path) -> dict[str, pd.DataFrame]:
         "matches": matches_table(raw),
         "lineups": lineups,
         "starters": starters_table(lineups),
+        "formations": formations_table(raw, lineups),
         "events": events_table(raw),
         "datahub": datahub_table(datahub_dir),
     }

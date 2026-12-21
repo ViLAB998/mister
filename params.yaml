@@ -20,6 +20,8 @@ lightgbm:
   colsample_bytree: 0.8
 registry:
   skill_tolerance: 0.005
+roles:
+  seasons: 2
 scoring:
   base_vote: 6
   goal: 3

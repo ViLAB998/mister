@@ -28,6 +28,17 @@ def make_predictions():
     return pd.DataFrame(rows)
 
 
+def make_roles():
+    return pd.DataFrame(
+        {
+            "player_key": ["a0", "a1", "a2", "b0", "b1"],
+            "role": ["A", "C", "P", "A", "D"],
+            "starts": [30, 25, 20, 30, 28],
+            "share": [1.0, 0.9, 1.0, 0.8, 1.0],
+        }
+    )
+
+
 def test_goals_conceded_are_the_goals_expected_from_the_opponent():
     conceded = goals_conceded(make_predictions())
 
@@ -35,21 +46,31 @@ def test_goals_conceded_are_the_goals_expected_from_the_opponent():
 
 
 def test_score_ranks_players_by_expected_points():
-    scores = score(make_predictions(), ScoreEngine())
+    scores = score(make_predictions(), make_roles(), ScoreEngine())
 
     assert scores["player_key"].iloc[0] == "a0"
-    a0 = scores.iloc[0]
-    assert a0["exp_points"] == pytest.approx(0.9 * 6 + 0.5 * 3 + 0.1 - 0.025 - 0.002)
-    assert a0["exp_points_goalkeeper"] == pytest.approx(a0["exp_points"] - 0.9 * 0.6)
+    assert scores["exp_points"].is_monotonic_decreasing
+    assert scores["exp_points"].iloc[0] == pytest.approx(0.9 * 6 + 0.5 * 3 + 0.1 - 0.025 - 0.002)
+
+
+def test_goalkeepers_lose_points_for_the_goals_conceded():
+    scores = score(make_predictions(), make_roles(), ScoreEngine()).set_index("player_key")
+
+    outfield = 0.1 * 6 + 0.1 - 0.025 - 0.002
+    assert scores.loc["a2", "role"] == "P"
+    assert scores.loc["a2", "exp_points"] == pytest.approx(outfield - 0.1 * 0.6)
+    assert scores.loc["b2", "role"] is None
+    assert scores.loc["b2", "exp_points"] == pytest.approx(outfield)
 
 
 def test_summary():
     rules = ScoringRules()
-    report = summary(score(make_predictions(), ScoreEngine(rules)), rules)
+    report = summary(score(make_predictions(), make_roles(), ScoreEngine(rules)), rules)
 
     assert (report["round"], report["players"]) == (16, 6)
     assert report["rules"]["goal"] == 3.0
     assert report["mean_exp_goals_conceded"] == pytest.approx(0.7)
+    assert report["roles"] == {"P": 1, "D": 1, "C": 1, "A": 2, "unknown": 1}
 
 
 def test_load_rules(tmp_path):
@@ -62,14 +83,18 @@ def test_load_rules(tmp_path):
 
 def test_main_writes_scores_and_report(tmp_path):
     make_predictions().to_parquet(tmp_path / "predictions.parquet")
+    make_roles().to_parquet(tmp_path / "roles.parquet")
 
     main(
         input_path=tmp_path / "predictions.parquet",
+        roles_path=tmp_path / "roles.parquet",
         params_path=tmp_path / "params.yaml",
         output_path=tmp_path / "scores.parquet",
         report_path=tmp_path / "scores.json",
     )
 
-    assert len(pd.read_parquet(tmp_path / "scores.parquet")) == 6
+    scores = pd.read_parquet(tmp_path / "scores.parquet")
+    assert len(scores) == 6
+    assert scores["role"].isna().sum() == 1
     report = json.loads((tmp_path / "scores.json").read_text(encoding="utf-8"))
     assert report["players"] == 6

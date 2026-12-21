@@ -33,7 +33,7 @@ class ScoreEngine:
     def __init__(self, rules: ScoringRules | None = None):
         self.rules = rules or ScoringRules()
 
-    def expected_points(self, forecast: Forecast, role: Role) -> float:
+    def expected_points(self, forecast: Forecast, role: Role | None) -> float:
         rules = self.rules
         points = (
             forecast.p_played * rules.base_vote
@@ -46,7 +46,7 @@ class ScoreEngine:
             points += forecast.p_played * forecast.exp_goals_conceded * rules.goal_conceded
         return points
 
-    def expected_points_if_played(self, forecast: Forecast, role: Role) -> float:
+    def expected_points_if_played(self, forecast: Forecast, role: Role | None) -> float:
         if forecast.p_played <= 0:
             return 0.0
         return self.expected_points(forecast, role) / forecast.p_played

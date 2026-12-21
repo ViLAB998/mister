@@ -15,6 +15,7 @@ MATCH_MINUTES = 90
 FIRST_GOAL_API_SEASON = 2021
 OWN_GOAL_SUFFIXES = {"o.g.", "og"}
 PENALTY_SUFFIXES = {"pg"}
+SLOT_COLUMNS = ["match_id", "team_id", "player_key", "slot", "system"]
 
 TIME = re.compile(r"(?<![-\d])(\d+)(?:\+\d+)?\s*$")
 NAME_SUFFIX = re.compile(r"\s*\(([^)]*)\)\s*$")
@@ -246,6 +247,29 @@ def appearance_rows(match: Match, goals: list[Match], report: Report) -> list[di
     return rows
 
 
+def slot_rows(match: Match, report: Report) -> list[dict[str, Any]]:
+    team = {"home": match["homeTeamId"], "away": match["awayTeamId"]}
+    rows, seen = [], set()
+    for entry in match.get("lineups") or []:
+        key, side = entry.get("playerKey"), entry.get("team")
+        if entry.get("type") != "starting_lineups" or not key or key in seen or side not in team:
+            continue
+        seen.add(key)
+        slot = number(entry.get("lineupPosition"))
+        if not slot:
+            report.add("starters without slot")
+        rows.append(
+            {
+                "match_id": match["id"],
+                "team_id": team[side],
+                "player_key": key,
+                "slot": int(slot) if slot else None,
+                "system": match.get(f"{side}TeamSystem") or None,
+            }
+        )
+    return rows
+
+
 def team_stat_rows(match: Match) -> list[dict[str, Any]]:
     stats: dict[tuple[str, str], float | None] = {}
     for stat in match.get("statistics") or []:
@@ -295,11 +319,12 @@ def load_rounds(goal_api_dir: Path) -> list[Match]:
 
 def clean_matches(raw: list[Match], report: Report) -> dict[str, pd.DataFrame]:
     report.add("raw matches", len(raw))
-    match_rows, appearance_rows_, stat_rows = [], [], []
+    match_rows, appearance_rows_, slots, stat_rows = [], [], [], []
     for match in deduplicate(raw, report):
         goals = unique_goals(match, report)
         match_rows.append(match_row(match, goals))
         appearance_rows_.extend(appearance_rows(match, goals, report))
+        slots.extend(slot_rows(match, report))
         stat_rows.extend(team_stat_rows(match))
 
     matches = pd.DataFrame(match_rows).sort_values(["kickoff_utc", "match_id"], ignore_index=True)
@@ -311,12 +336,17 @@ def clean_matches(raw: list[Match], report: Report) -> dict[str, pd.DataFrame]:
         appearances[column] = appearances[column].astype("Int64")
     appearances = appearances.sort_values(["kickoff_utc", "match_id", "team_id", "player_key"])
 
+    lineup_slots = pd.DataFrame(slots, columns=SLOT_COLUMNS).merge(context, on="match_id")
+    lineup_slots["slot"] = lineup_slots["slot"].astype("Int64")
+    lineup_slots = lineup_slots.sort_values(["kickoff_utc", "match_id", "team_id", "slot"])
+
     report.add("matches", len(matches))
     report.add("score mismatches flagged", int(matches["score_mismatch"].sum()))
     report.add("appearances", len(appearances))
     return {
         "matches": matches,
         "appearances": appearances.reset_index(drop=True),
+        "lineup_slots": lineup_slots.reset_index(drop=True),
         "team_stats": pd.DataFrame(stat_rows),
     }
 

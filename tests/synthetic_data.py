@@ -124,7 +124,16 @@ def lineup(league: League, team: int) -> tuple[list[Player], list[Player]]:
     return starters, bench
 
 
+def formation(starters: list[Player]) -> tuple[str, dict[str, int]]:
+    order = list(ROLES)
+    ranked = sorted(starters, key=lambda player: order.index(player.role))
+    slots = {player.key: slot for slot, player in enumerate(ranked, start=1)}
+    counts = [sum(player.role == role for player in starters) for role in order[1:]]
+    return "-".join(str(count) for count in counts if count), slots
+
+
 def lineup_entries(side: str, starters: list[Player], bench: list[Player]) -> list[dict]:
+    _, slots = formation(starters)
     entries = [
         {
             "playerKey": player.key,
@@ -132,6 +141,7 @@ def lineup_entries(side: str, starters: list[Player], bench: list[Player]) -> li
             "type": kind,
             "lineupPlayer": player.name,
             "lineupNumber": str(number),
+            "lineupPosition": str(slots.get(player.key, 0)),
         }
         for kind, players in (("starting_lineups", starters), ("substitutes", bench))
         for number, player in enumerate(players, start=1 if kind == "starting_lineups" else 12)
@@ -246,6 +256,7 @@ def play(league: League, season: int, number: int, kickoff: datetime, home: int,
         changes, on_pitch = substitutions(league, starters, bench)
         goals = int(rng.poisson(expected[side]))
         match[f"{side}TeamFtScore"] = str(goals)
+        match[f"{side}TeamSystem"] = formation(starters)[0]
         match["lineups"] += lineup_entries(side, starters, bench)
         match["substitutions"] += changes
         match["events"] += match_events(league, side, goals, squad, on_pitch)

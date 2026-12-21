@@ -5,7 +5,7 @@ import pytest
 from mister.adapters.inbound.main import create
 from mister.adapters.outbound.parquet_forecasts import ParquetForecastRepository
 from mister.adapters.outbound.train_report import TrainReportCatalog
-from mister.application.ports import DataUnavailableError
+from mister.application.errors import DataUnavailableError
 
 
 def test_parquet_repository_reads_the_scores_of_the_pipeline(pipeline):

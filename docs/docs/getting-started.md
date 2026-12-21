@@ -98,7 +98,8 @@ DVC runs only the stages whose code or input data changed since the last run, an
 | Stage | Input | Output |
 | --- | --- | --- |
 | `validate` | raw GOAL API rounds, DataHub results | `reports/validation.json`: result of every expectation; the stage fails, and the pipeline stops, if a critical one fails |
-| `clean` | raw GOAL API rounds, DataHub results | `matches`, `appearances`, `team_stats`, `results_history` in `data/interim/`, `reports/cleaning.json` |
+| `clean` | raw GOAL API rounds, DataHub results | `matches`, `appearances`, `lineup_slots` (slot and team system of every starter), `team_stats`, `results_history` in `data/interim/`, `reports/cleaning.json` |
+| `roles` | `lineup_slots`, `params.yaml` (`roles`) | `roles.parquet` in `data/processed/` (the most frequent role of each player among his starts in the last two seasons), `reports/roles.json` |
 | `elo` | `matches`, `results_history`, `params.yaml` (`elo`) | `team_elo` (pre-match ratings), `team_ratings` (current ratings) in `data/interim/`, `reports/elo.json` |
 | `snapshots` | `matches`, `appearances`, `params.yaml` (`snapshots`) | `player_snapshots` in `data/interim/` (one row per roster player per team match, pre-match features and outcomes), `reports/snapshots.json` |
 | `features` | `player_snapshots`, `matches`, `team_elo` | `features` in `data/processed/` (snapshots plus team and opponent Elo, recent goals, calendar), `reports/features.json` |
@@ -106,7 +107,7 @@ DVC runs only the stages whose code or input data changed since the last run, an
 | `ablation` | `features`, `params.yaml` (`evaluation`, `lightgbm`) | change in skill of the production model of each target without each feature group in `reports/ablation.json`; runs logged to MLflow |
 | `train` | `features`, `reports/evaluation.json`, `params.yaml` (`lightgbm`, `registry`) | the chosen model of each target trained on every match played, in `models/`; registered in MLflow as `mister-<target>` with `champion` and `challenger` aliases; `reports/train.json` |
 | `predict` | fixtures of the next round, `matches`, `appearances`, `team_elo`, `team_ratings`, champion models | `predictions.parquet` in `data/processed/` (one row per roster player: chance of playing, expected goals and assists, chance of a yellow and a red card), `reports/predictions.json` |
-| `score` | `predictions.parquet`, `params.yaml` (`scoring`) | `scores.parquet` in `data/processed/` (expected goals conceded per team, expected fantasy points as an outfield player and as a goalkeeper), `reports/scores.json` |
+| `score` | `predictions.parquet`, `roles.parquet`, `params.yaml` (`scoring`) | `scores.parquet` in `data/processed/` (role, expected goals conceded per team, expected fantasy points for the role; players without a role are scored as outfield players), `reports/scores.json` |
 | `publish` | `scores.parquet`, `reports/train.json`, `DATABASE_URL` | a new prediction run in PostgreSQL (teams, players, predictions, models in use); `reports/publish.json` with the run id |
 
 `reports/cleaning.json` counts what the cleaning changed or flagged (duplicate matches, repeated goals, dropped substitutions, score mismatches); `reports/elo.json` holds the Brier score of the Elo forecasts against a constant forecast. Compare the metrics with the last committed version with:
@@ -147,7 +148,7 @@ The API reads the latest prediction run and its models from PostgreSQL when `DAT
 | Endpoint | Answer |
 | --- | --- |
 | `GET /health` | `{"status": "ok"}` when the service is up |
-| `GET /predictions` | every roster player of the next round, ranked by expected points; filters `team`, `player` (part of the name, case and accents ignored) and `limit` |
+| `GET /predictions` | every roster player of the next round with his role, ranked by expected points; filters `team`, `player` (part of the name, case and accents ignored), `role` (`P`, `D`, `C`, `A`) and `limit` |
 | `GET /predictions/{player_key}` | one player, or 404 |
 | `GET /models` | the champion model of each target, with version, walk-forward skill and training rows |
 

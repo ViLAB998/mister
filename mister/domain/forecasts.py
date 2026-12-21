@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from datetime import datetime
 
-from mister.domain.scoring import Forecast
+from mister.domain.scoring import Forecast, Role
 
 
 @dataclass(frozen=True)
@@ -14,6 +14,7 @@ class PlayerForecast:
     kickoff: datetime
     home: bool
     forecast: Forecast
+    role: Role | None = None
 
 
 @dataclass(frozen=True)

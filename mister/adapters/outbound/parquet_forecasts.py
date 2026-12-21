@@ -2,9 +2,10 @@ from pathlib import Path
 
 import pandas as pd
 
-from mister.application.ports import DataUnavailableError, ForecastRepository
+from mister.application.errors import DataUnavailableError
+from mister.application.ports.outbound import ForecastRepository
 from mister.domain.forecasts import PlayerForecast, RoundForecast
-from mister.domain.scoring import Forecast
+from mister.domain.scoring import Forecast, Role
 
 
 class ParquetForecastRepository(ForecastRepository):
@@ -32,6 +33,7 @@ class ParquetForecastRepository(ForecastRepository):
                     p_sent_off=float(row.p_sent_off),
                     exp_goals_conceded=float(row.exp_goals_conceded),
                 ),
+                role=Role(row.role) if pd.notna(row.role) else None,
             )
             for row in table.itertuples(index=False)
         ]

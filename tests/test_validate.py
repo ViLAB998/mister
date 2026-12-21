@@ -7,6 +7,7 @@ import typer
 from mister.validate import (
     checks,
     events_table,
+    formations_table,
     lineups_table,
     main,
     matches_table,
@@ -87,6 +88,7 @@ def test_rare_anomalies_are_warnings(raw, tmp_path):
 
     assert report["failed"] == []
     assert report["warnings"] == [
+        "formations.slots_complete",
         "matches.id_unique",
         "matches.one_match_per_pair_and_season",
         "starters.eleven_starters",
@@ -103,6 +105,17 @@ def test_a_score_that_disagrees_with_the_goals_is_a_warning(raw, tmp_path):
 
     assert report["failed"] == []
     assert report["warnings"] == ["matches.goal_events_match_score"]
+
+
+def test_an_unreadable_system_is_a_warning(raw, tmp_path):
+    def no_system(matches):
+        matches[0]["homeTeamSystem"] = "4-4-3"
+
+    edit_first_match(raw, no_system)
+    report = run(raw, tmp_path)
+
+    assert report["failed"] == []
+    assert report["warnings"] == ["formations.system_readable"]
 
 
 def test_too_many_anomalies_are_still_only_warnings(raw):
@@ -146,6 +159,9 @@ def test_tables_flatten_the_raw_matches():
     assert matches_table(raw)["away_goals"].isna().all()
     starters = starters_table(lineups_table(raw)).set_index("side")["starters"]
     assert starters.to_dict() == {"home": 1, "away": 0}
+    formations = formations_table(raw, lineups_table(raw)).set_index("side")
+    assert not formations["system_readable"].any()
+    assert not formations["slots_complete"].any()
     events = events_table(raw)
     assert events["kind"].tolist() == ["goal", "card", "substitution"]
     assert events["minute"].tolist()[:2] == [45, 90]
