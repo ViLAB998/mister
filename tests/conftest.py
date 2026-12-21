@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import text
 from synthetic_data import generate
 
-from mister import clean, elo, features, snapshot, validate
+from mister import clean, elo, features, roles, snapshot, validate
 from mister.adapters.outbound.postgres import create_tables, engine_for
 from mister.config import PROJ_ROOT
 from mister.modeling import ablation, evaluate, predict, score, train
@@ -38,6 +38,12 @@ def pipeline(tmp_path_factory):
     generate(raw)
     validate.main(raw / "goal_api", raw / "datahub", reports / "validation.json")
     clean.main(raw / "goal_api", raw / "datahub", interim, reports / "cleaning.json")
+    roles.main(
+        interim / "lineup_slots.parquet",
+        params,
+        processed / "roles.parquet",
+        reports / "roles.json",
+    )
     elo.main(interim, interim, params, reports / "elo.json")
     snapshot.main(interim, interim, params, reports / "snapshots.json")
     features.main(interim, processed, reports / "features.json")
@@ -54,6 +60,7 @@ def pipeline(tmp_path_factory):
     )
     score.main(
         processed / "predictions.parquet",
+        processed / "roles.parquet",
         params,
         processed / "scores.parquet",
         reports / "scores.json",

@@ -11,18 +11,19 @@ For each player in a team's roster it estimates the chance of playing, the expec
 The offline pipeline is a sequence of DVC stages, with data on a private remote and experiments tracked in MLflow:
 
 ```
-validate → clean → elo → snapshots → features → evaluate → ablation → train → predict → score → publish
+validate → clean → roles → elo → snapshots → features → evaluate → ablation → train → predict → score → publish
 ```
 
 | Stage | What it does |
 | --- | --- |
 | `validate` | checks the raw data with Great Expectations and stops the pipeline on critical problems |
 | `clean` | cleans the GOAL API rounds and the DataHub results |
+| `roles` | the fantasy role of every player (P, D, C, A), from his lineup slots in the last two seasons |
 | `elo` | rates every team before each match |
 | `snapshots`, `features` | one row per roster player and match, with features from earlier matches only |
 | `evaluate`, `ablation` | walk-forward evaluation of baselines, linear models and LightGBM on five targets |
 | `train` | trains the chosen model of each target and registers it in MLflow as champion or challenger |
-| `predict`, `score` | predictions and expected fantasy points for the next round |
+| `predict`, `score` | predictions and expected fantasy points for the next round, by role |
 | `publish` | stores them in PostgreSQL as a new prediction run, read by the API |
 
 ## Quick start
@@ -61,10 +62,10 @@ The documentation is in `docs/` and is built with MkDocs (`uv run mkdocs serve -
 ├── tests/                 unit tests
 ├── mister/
 │   ├── dataset.py         downloads from GOAL API, DataHub and Transfermarkt
-│   ├── clean.py, elo.py, snapshot.py, features.py
+│   ├── clean.py, roles.py, elo.py, snapshot.py, features.py
 │   ├── modeling/          evaluate, ablation, train, predict, score
-│   ├── domain/            pure domain code: teams, ScoreEngine
-│   ├── application/       ports of the application
+│   ├── domain/            pure domain code: teams, roles, ScoreEngine
+│   ├── application/       inbound ports (use cases), outbound ports, use-case services
 │   └── adapters/          implementations of the ports
 ├── dvc.yaml, dvc.lock     pipeline and versions of its outputs
 └── params.yaml            parameters of every stage

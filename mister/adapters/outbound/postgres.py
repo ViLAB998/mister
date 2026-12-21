@@ -18,9 +18,10 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import insert as upsert
 
-from mister.application.ports import DataUnavailableError, ForecastRepository, ModelCatalog
+from mister.application.errors import DataUnavailableError
+from mister.application.ports.outbound import ForecastRepository, ModelCatalog
 from mister.domain.forecasts import ModelInfo, PlayerForecast, RoundForecast
-from mister.domain.scoring import Forecast
+from mister.domain.scoring import Forecast, Role
 
 SCHEMA = "mister"
 FORECAST_COLUMNS = [
@@ -68,6 +69,7 @@ predictions = Table(
     Column("opponent_id", String, ForeignKey("teams.team_id"), nullable=False),
     Column("kickoff", DateTime(timezone=True), nullable=False),
     Column("home", Boolean, nullable=False),
+    Column("role", String(1)),
     *(Column(name, Float, nullable=False) for name in FORECAST_COLUMNS),
 )
 
@@ -136,9 +138,11 @@ def publish(engine: Engine, scores: pd.DataFrame, report: dict) -> int:
                 "opponent_id",
                 "kickoff",
                 "home",
+                "role",
                 *FORECAST_COLUMNS,
             ]
         ]
+        rows = rows.assign(role=rows["role"].astype(object).where(rows["role"].notna(), None))
         connection.execute(
             insert(predictions),
             [{"run_id": run_id, **row} for row in rows.to_dict("records")],
@@ -204,6 +208,7 @@ class PostgresForecastRepository(ForecastRepository):
                     kickoff=row.kickoff,
                     home=row.home,
                     forecast=Forecast(**{name: getattr(row, name) for name in FORECAST_COLUMNS}),
+                    role=Role(row.role) if row.role else None,
                 )
                 for row in rows
             ],

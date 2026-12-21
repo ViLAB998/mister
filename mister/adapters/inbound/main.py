@@ -10,15 +10,29 @@ from mister.adapters.outbound.postgres import (
     engine_for,
 )
 from mister.adapters.outbound.train_report import TrainReportCatalog
+from mister.application.ports.outbound import ForecastRepository, ModelCatalog
+from mister.application.use_cases.models import ListChampionModelsService
+from mister.application.use_cases.predictions import (
+    GetPlayerForecastService,
+    RankNextRoundService,
+)
 from mister.config import PROCESSED_DATA_DIR, REPORTS_DIR
+
+
+def build_app(forecasts: ForecastRepository, models: ModelCatalog) -> FastAPI:
+    return create_app(
+        rank_next_round=RankNextRoundService(forecasts),
+        get_player_forecast=GetPlayerForecastService(forecasts),
+        list_champion_models=ListChampionModelsService(models),
+    )
 
 
 def create() -> FastAPI:
     url = os.getenv("DATABASE_URL")
     if url:
         engine = engine_for(url)
-        return create_app(PostgresForecastRepository(engine), PostgresModelCatalog(engine))
-    return create_app(
-        forecasts=ParquetForecastRepository(PROCESSED_DATA_DIR / "scores.parquet"),
-        models=TrainReportCatalog(REPORTS_DIR / "train.json"),
+        return build_app(PostgresForecastRepository(engine), PostgresModelCatalog(engine))
+    return build_app(
+        ParquetForecastRepository(PROCESSED_DATA_DIR / "scores.parquet"),
+        TrainReportCatalog(REPORTS_DIR / "train.json"),
     )

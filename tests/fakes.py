@@ -1,13 +1,14 @@
 from datetime import UTC, datetime
 
-from mister.application.ports import DataUnavailableError, ForecastRepository, ModelCatalog
+from mister.application.errors import DataUnavailableError
+from mister.application.ports.outbound import ForecastRepository, ModelCatalog
 from mister.domain.forecasts import ModelInfo, PlayerForecast, RoundForecast
-from mister.domain.scoring import Forecast
+from mister.domain.scoring import Forecast, Role
 
 KICKOFF = datetime(2026, 12, 21, 19, 45, tzinfo=UTC)
 
 
-def player(key, name, team, opponent, p_played=0.9, goals=0.3, conceded=1.2):
+def player(key, name, team, opponent, role=Role.FORWARD, p_played=0.9, goals=0.3, conceded=1.2):
     return PlayerForecast(
         player_key=key,
         name=name,
@@ -24,6 +25,7 @@ def player(key, name, team, opponent, p_played=0.9, goals=0.3, conceded=1.2):
             p_sent_off=0.002,
             exp_goals_conceded=conceded,
         ),
+        role=role,
     )
 
 
@@ -32,9 +34,9 @@ ROUND = RoundForecast(
     round=16,
     players=[
         player("p1", "Lautaro Martínez", "Inter", "Lecce", goals=0.52),
-        player("p2", "Yann Sommer", "Inter", "Lecce", goals=0.0, conceded=0.8),
+        player("p2", "Yann Sommer", "Inter", "Lecce", Role.GOALKEEPER, goals=0.0, conceded=0.8),
         player("p3", "Nikola Krstović", "Atalanta", "Napoli", goals=0.42),
-        player("p4", "Bench Player", "Lecce", "Inter", p_played=0.1, goals=0.01),
+        player("p4", "Bench Player", "Lecce", "Inter", None, p_played=0.1, goals=0.01),
     ],
 )
 

@@ -6,9 +6,10 @@ import pytest
 from sqlalchemy import func, select, text
 
 from mister import publish as publish_stage
-from mister.adapters.inbound.api import create_app
+from mister.adapters.inbound.main import build_app
 from mister.adapters.outbound.parquet_forecasts import ParquetForecastRepository
 from mister.adapters.outbound.postgres import (
+    SCHEMA,
     PostgresForecastRepository,
     PostgresModelCatalog,
     engine_for,
@@ -17,7 +18,7 @@ from mister.adapters.outbound.postgres import (
     publish,
 )
 from mister.adapters.outbound.train_report import TrainReportCatalog
-from mister.application.ports import DataUnavailableError
+from mister.application.errors import DataUnavailableError
 
 
 @pytest.fixture
@@ -89,7 +90,7 @@ def test_an_empty_database_means_data_unavailable(engine):
 def test_the_api_serves_the_database(engine, outputs):
     publish(engine, *outputs)
     client = TestClient(
-        create_app(PostgresForecastRepository(engine), PostgresModelCatalog(engine))
+        build_app(PostgresForecastRepository(engine), PostgresModelCatalog(engine))
     )
 
     body = client.get("/predictions", params={"limit": 3}).json()
@@ -98,7 +99,21 @@ def test_the_api_serves_the_database(engine, outputs):
     assert {m["target"] for m in client.get("/models").json()} == set(outputs[1])
 
 
-def test_the_publish_stage_writes_its_report(postgres_url, pipeline, tmp_path, monkeypatch):
+@pytest.fixture
+def default_schema(postgres_url):
+    database = engine_for(postgres_url)
+    drop = text(f'DROP SCHEMA IF EXISTS "{SCHEMA}" CASCADE')
+    with database.begin() as connection:
+        connection.execute(drop)
+    yield database
+    with database.begin() as connection:
+        connection.execute(drop)
+    database.dispose()
+
+
+def test_the_publish_stage_writes_its_report(
+    postgres_url, default_schema, pipeline, tmp_path, monkeypatch
+):
     monkeypatch.setenv("DATABASE_URL", postgres_url)
 
     publish_stage.main(
@@ -109,10 +124,11 @@ def test_the_publish_stage_writes_its_report(postgres_url, pipeline, tmp_path, m
 
     report = json.loads((tmp_path / "publish.json").read_text(encoding="utf-8"))
     assert (report["round"], report["matches"], report["players"]) == (7, 3, 114)
-    assert report["run_id"] >= 1
-    with engine_for(postgres_url).connect() as connection:
+    assert report["run_id"] == 1
+    with default_schema.connect() as connection:
         tables = connection.execute(
-            text("select table_name from information_schema.tables where table_schema = 'mister'")
+            text("select table_name from information_schema.tables where table_schema = :schema"),
+            {"schema": SCHEMA},
         ).scalars()
         assert set(tables) == {"teams", "players", "prediction_runs", "predictions", "run_models"}
 

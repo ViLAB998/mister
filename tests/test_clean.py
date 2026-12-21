@@ -12,6 +12,7 @@ from mister.clean import (
     minute,
     number,
     results_history,
+    slot_rows,
     split_suffix,
     team_stat_rows,
     unique_goals,
@@ -269,6 +270,22 @@ def test_clean_matches_flags_score_mismatches():
     assert set(tables["appearances"]["season"]) == {2022}
 
 
+def test_slots_and_systems_of_the_starters_are_kept():
+    match = make_match(homeTeamSystem="3-5-2", awayTeamSystem=None)
+    for entry, slot in zip(match["lineups"][1:], ["1", "2", "0", "0", "", "0"], strict=True):
+        entry["lineupPosition"] = slot
+    report = Report()
+
+    rows = slot_rows(match, report)
+
+    assert [(row["player_key"], row["slot"], row["system"]) for row in rows] == [
+        ("h1", 1, "3-5-2"),
+        ("h2", 2, "3-5-2"),
+        ("a1", None, None),
+    ]
+    assert report.counts["starters without slot"] == 1
+
+
 def test_main_writes_parquet_tables_and_report(tmp_path):
     season_dir = tmp_path / "goal_api" / "2022-2023"
     season_dir.mkdir(parents=True)
@@ -285,5 +302,6 @@ def test_main_writes_parquet_tables_and_report(tmp_path):
 
     assert len(pd.read_parquet(tmp_path / "interim" / "matches.parquet")) == 1
     assert len(pd.read_parquet(tmp_path / "interim" / "appearances.parquet")) == 6
+    assert len(pd.read_parquet(tmp_path / "interim" / "lineup_slots.parquet")) == 3
     report = json.loads((tmp_path / "cleaning.json").read_text(encoding="utf-8"))
     assert report["duplicate_matches_removed"] == 1

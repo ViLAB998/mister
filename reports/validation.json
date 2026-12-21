@@ -110,6 +110,21 @@
         }
       }
     },
+    "formations": {
+      "rows": 4100,
+      "checks": {
+        "system_readable": {
+          "success": true,
+          "critical": false,
+          "unexpected_percent": 5.854
+        },
+        "slots_complete": {
+          "success": true,
+          "critical": false,
+          "unexpected_percent": 6.244
+        }
+      }
+    },
     "events": {
       "rows": 32879,
       "checks": {
@@ -154,6 +169,8 @@
   "failed": [],
   "warnings": [
     "events.minute_readable",
+    "formations.slots_complete",
+    "formations.system_readable",
     "matches.goal_events_match_score",
     "matches.one_match_per_pair_and_season"
   ]

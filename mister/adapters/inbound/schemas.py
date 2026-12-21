@@ -2,8 +2,9 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
-from mister.application.services import PlayerPoints, RoundPoints
+from mister.application.ports.inbound import PlayerPoints, RoundPoints
 from mister.domain.forecasts import ModelInfo
+from mister.domain.scoring import Role
 
 
 class PlayerPrediction(BaseModel):
@@ -14,6 +15,7 @@ class PlayerPrediction(BaseModel):
     match_id: str
     kickoff: datetime
     home: bool
+    role: Role | None
     p_played: float = Field(ge=0, le=1)
     exp_goals: float = Field(ge=0)
     exp_assists: float = Field(ge=0)
@@ -21,7 +23,6 @@ class PlayerPrediction(BaseModel):
     p_sent_off: float = Field(ge=0, le=1)
     exp_goals_conceded: float = Field(ge=0)
     exp_points: float
-    exp_points_goalkeeper: float
 
     @classmethod
     def of(cls, points: PlayerPoints) -> "PlayerPrediction":
@@ -34,6 +35,7 @@ class PlayerPrediction(BaseModel):
             match_id=player.match_id,
             kickoff=player.kickoff,
             home=player.home,
+            role=player.role,
             p_played=forecast.p_played,
             exp_goals=forecast.exp_goals,
             exp_assists=forecast.exp_assists,
@@ -41,7 +43,6 @@ class PlayerPrediction(BaseModel):
             p_sent_off=forecast.p_sent_off,
             exp_goals_conceded=forecast.exp_goals_conceded,
             exp_points=points.exp_points,
-            exp_points_goalkeeper=points.exp_points_goalkeeper,
         )
 
 

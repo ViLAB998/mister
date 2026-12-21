@@ -2,6 +2,20 @@
 
 Each entry records a decision, why it was taken and what it changes. Newest first.
 
+## 2026-12-21 · Use cases as inbound ports
+ 
+**Context.** The application layer had only outbound ports (`ForecastRepository`, `ModelCatalog`); the API built and called two concrete services. The next features (lineup, auction, similar players) each add an operation, and the API should not depend on how any of them is implemented.
+ 
+**Decision.**
+ 
+- `mister/application/ports/inbound.py`: one abstract use case per operation, each with a single `execute` method, `RankNextRound`, `GetPlayerForecast` and `ListChampionModels`, with their input and output types (`RoundQuery`, `PlayerPoints`, `RoundPoints`).
+- `mister/application/ports/outbound.py`: the existing repository ports.
+- `mister/application/use_cases/`: the services that implement the use cases on top of the outbound ports and the ScoreEngine.
+- `mister/application/errors.py`: `DataUnavailableError` and `PlayerNotFoundError`, shared by use cases and adapters.
+- `create_app` receives the use cases; `main.py` is the composition root that builds adapters, use cases and API.
+ 
+**Consequences.** The API only turns HTTP parameters into a query and the answer into JSON; a test checks it against a stub use case. Each new feature adds a use case next to the others, without touching the existing ones.
+
 ## 2026-12-21 · PostgreSQL on Neon, embedded PostgreSQL for tests
  
 **Context.** The decision of 7 December puts operational data in PostgreSQL and has the API only read predictions computed in batch. The first endpoints still read the pipeline files.

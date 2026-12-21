@@ -1,4 +1,5 @@
 from importlib.metadata import PackageNotFoundError, version
+from typing import Annotated
 
 from fastapi import FastAPI, Query, Request
 from fastapi.responses import JSONResponse
@@ -9,8 +10,14 @@ from mister.adapters.inbound.schemas import (
     PlayerPrediction,
     RoundPredictions,
 )
-from mister.application.ports import DataUnavailableError, ForecastRepository, ModelCatalog
-from mister.application.services import ModelService, PlayerNotFoundError, PredictionService
+from mister.application.errors import DataUnavailableError, PlayerNotFoundError
+from mister.application.ports.inbound import (
+    GetPlayerForecast,
+    ListChampionModels,
+    RankNextRound,
+    RoundQuery,
+)
+from mister.domain.scoring import Role
 
 
 def app_version() -> str:
@@ -20,9 +27,11 @@ def app_version() -> str:
         return "0.0.0"
 
 
-def create_app(forecasts: ForecastRepository, models: ModelCatalog) -> FastAPI:
-    predictions = PredictionService(forecasts)
-    catalog = ModelService(models)
+def create_app(
+    rank_next_round: RankNextRound,
+    get_player_forecast: GetPlayerForecast,
+    list_champion_models: ListChampionModels,
+) -> FastAPI:
     app = FastAPI(
         title="Mister",
         version=app_version(),
@@ -45,18 +54,20 @@ def create_app(forecasts: ForecastRepository, models: ModelCatalog) -> FastAPI:
 
     @app.get("/predictions", tags=["predictions"])
     def next_round(
-        team: str | None = Query(None, description="Team name, e.g. Inter"),
-        player: str | None = Query(None, description="Part of the player name"),
-        limit: int | None = Query(None, ge=1, le=1000),
+        team: Annotated[str | None, Query(description="Team name, e.g. Inter")] = None,
+        player: Annotated[str | None, Query(description="Part of the player name")] = None,
+        role: Annotated[Role | None, Query(description="Fantasy role: P, D, C or A")] = None,
+        limit: Annotated[int | None, Query(ge=1, le=1000)] = None,
     ) -> RoundPredictions:
-        return RoundPredictions.of(predictions.next_round(team=team, name=player, limit=limit))
+        query = RoundQuery(team=team, name=player, role=role, limit=limit)
+        return RoundPredictions.of(rank_next_round.execute(query))
 
     @app.get("/predictions/{player_key}", tags=["predictions"])
     def player_prediction(player_key: str) -> PlayerPrediction:
-        return PlayerPrediction.of(predictions.player(player_key))
+        return PlayerPrediction.of(get_player_forecast.execute(player_key))
 
     @app.get("/models", tags=["models"])
     def models_in_use() -> list[ChampionModel]:
-        return [ChampionModel.of(info) for info in catalog.champions()]
+        return [ChampionModel.of(info) for info in list_champion_models.execute()]
 
     return app

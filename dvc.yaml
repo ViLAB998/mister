@@ -4,6 +4,7 @@ stages:
     deps:
       - mister/validate.py
       - mister/clean.py
+      - mister/domain/roles.py
       - data/raw/goal_api
       - data/raw/datahub
     metrics:
@@ -22,8 +23,23 @@ stages:
       - data/interim/appearances.parquet
       - data/interim/team_stats.parquet
       - data/interim/results_history.parquet
+      - data/interim/lineup_slots.parquet
     metrics:
       - reports/cleaning.json:
+          cache: false
+
+  roles:
+    cmd: python -m mister.roles
+    deps:
+      - mister/roles.py
+      - mister/domain/roles.py
+      - data/interim/lineup_slots.parquet
+    params:
+      - roles
+    outs:
+      - data/processed/roles.parquet
+    metrics:
+      - reports/roles.json:
           cache: false
 
   elo:
@@ -144,6 +160,7 @@ stages:
       - mister/modeling/score.py
       - mister/domain/scoring.py
       - data/processed/predictions.parquet
+      - data/processed/roles.parquet
     params:
       - scoring
     outs:

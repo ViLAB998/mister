@@ -7,6 +7,7 @@ import pytest
 REPORTS = [
     "validation",
     "cleaning",
+    "roles",
     "elo",
     "snapshots",
     "features",
@@ -55,3 +56,4 @@ def test_predictions_and_scores_cover_the_next_round(pipeline):
     assert predictions["p_played"].between(0, 1).all()
     assert len(scores) == len(predictions)
     assert scores["exp_points"].is_monotonic_decreasing
+    assert set(scores["role"].dropna()) == {"P", "D", "C", "A"}

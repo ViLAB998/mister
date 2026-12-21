@@ -1,7 +1,8 @@
 import json
 from pathlib import Path
 
-from mister.application.ports import DataUnavailableError, ModelCatalog
+from mister.application.errors import DataUnavailableError
+from mister.application.ports.outbound import ModelCatalog
 from mister.domain.forecasts import ModelInfo
 
 
