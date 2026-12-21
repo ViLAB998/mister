@@ -2,6 +2,26 @@
 
 Each entry records a decision, why it was taken and what it changes. Newest first.
 
+## 2026-12-21 · PostgreSQL on Neon, embedded PostgreSQL for tests
+ 
+**Context.** The decision of 7 December puts operational data in PostgreSQL and has the API only read predictions computed in batch. The first endpoints still read the pipeline files.
+ 
+**Decision.**
+ 
+- Hosting: Neon (Lakebase Postgres), free plan, region Europe (Frankfurt), chosen over Supabase and Aiven because an idle database scales to zero and wakes on the next query instead of being paused. Two branches of one project: `main` for production, `test` for development. Each environment reads a single `DATABASE_URL`.
+- Tables: `teams`, `players` (latest team), `prediction_runs` (season, round, creation time), `predictions` (one row per player and run) and `run_models` (the champion of each target used in the run). SQLAlchemy Core defines them and writes the queries.
+- A `publish` DVC stage, after `score`, writes a new run in one transaction: teams and players are upserted, the predictions and models of the run are inserted. Earlier runs are kept, so the history of predictions stays available for monitoring.
+- `PostgresForecastRepository` and `PostgresModelCatalog` implement the existing ports and serve the latest run. `main.py` uses them when `DATABASE_URL` is set, and the files otherwise; services and API are unchanged.
+- Tests start an embedded PostgreSQL 17 (`pgembed`, binaries in the pip package, no Docker) once per session, in a fixed folder of the system temporary directory, and each test works in its own schema, created and dropped around it. They never read `DATABASE_URL`, so they cannot reach Neon, and CI runs them the same way.
+ 
+**Alternatives considered.** SQLite in memory for tests, like H2 in Java: discarded because it is a different database (no schemas, different time zones and upserts), so a test could pass on it and fail on PostgreSQL. Testcontainers: discarded because it needs Docker.
+ 
+**Consequences.**
+ 
+- The first test run on a machine takes about 12 seconds to initialise PostgreSQL; later runs reuse the folder.
+- The pipeline needs `DATABASE_URL` to publish; the earlier stages do not.
+- Every publication adds about 600 prediction rows; a season stays far below the 1 GB of the free plan.
+
 ## 2026-12-21 · Application core and first endpoints
  
 **Context.** The pipeline writes the predictions of the next round to files; the application must serve them, and later the lineup and auction advice, without depending on how or where they are stored.

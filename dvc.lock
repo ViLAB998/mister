@@ -387,10 +387,34 @@ stages:
       size: 12869
     - path: mister/validate.py
       hash: md5
-      md5: 7cbebaca65454c49ce3ad8cb1146883f
-      size: 11702
+      md5: c32b4d58ef6e00b9dd53cdff689f83b9
+      size: 11704
     outs:
     - path: reports/validation.json
       hash: md5
       md5: b3450350ce3393dd3b81a8bee84a59b1
       size: 3965
+  publish:
+    cmd: python -m mister.publish
+    deps:
+    - path: data/processed/scores.parquet
+      hash: md5
+      md5: c81fc612318a20fd95f360a446f41dcc
+      size: 62699
+    - path: mister/adapters/outbound/postgres.py
+      hash: md5
+      md5: 220cc00256c8d15e1a860e644d3138c1
+      size: 8057
+    - path: mister/publish.py
+      hash: md5
+      md5: aab9808c4317c2b3d595ad12c836c21e
+      size: 1373
+    - path: reports/train.json
+      hash: md5
+      md5: 8850fef9e1e54ffbdfaa933ad06e1c86
+      size: 1411
+    outs:
+    - path: reports/publish.json
+      hash: md5
+      md5: 08606ab318e8bdef767973e1a774e14d
+      size: 93
