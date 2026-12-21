@@ -25,7 +25,10 @@ Create a file named `.env` in the project root. It is ignored by Git and must ne
 
 ```
 GOAL_API_KEY=your-key
+DATABASE_URL=postgresql://user:password@host/dbname?sslmode=require
 ```
+
+`DATABASE_URL` points to the PostgreSQL database where the pipeline publishes the predictions and the API reads them. The database is hosted on Neon, with two branches: `main` is production and its URL lives only in the production environment; `test` is the development database and its URL goes in `.env`. The tests never read `DATABASE_URL`: they start their own embedded PostgreSQL.
 
 ## Get the data
 
@@ -104,6 +107,7 @@ DVC runs only the stages whose code or input data changed since the last run, an
 | `train` | `features`, `reports/evaluation.json`, `params.yaml` (`lightgbm`, `registry`) | the chosen model of each target trained on every match played, in `models/`; registered in MLflow as `mister-<target>` with `champion` and `challenger` aliases; `reports/train.json` |
 | `predict` | fixtures of the next round, `matches`, `appearances`, `team_elo`, `team_ratings`, champion models | `predictions.parquet` in `data/processed/` (one row per roster player: chance of playing, expected goals and assists, chance of a yellow and a red card), `reports/predictions.json` |
 | `score` | `predictions.parquet`, `params.yaml` (`scoring`) | `scores.parquet` in `data/processed/` (expected goals conceded per team, expected fantasy points as an outfield player and as a goalkeeper), `reports/scores.json` |
+| `publish` | `scores.parquet`, `reports/train.json`, `DATABASE_URL` | a new prediction run in PostgreSQL (teams, players, predictions, models in use); `reports/publish.json` with the run id |
 
 `reports/cleaning.json` counts what the cleaning changed or flagged (duplicate matches, repeated goals, dropped substitutions, score mismatches); `reports/elo.json` holds the Brier score of the Elo forecasts against a constant forecast. Compare the metrics with the last committed version with:
 
@@ -138,7 +142,7 @@ Then open <http://127.0.0.1:5000> and the `walk-forward` experiment: one parent 
 uv run uvicorn mister.adapters.inbound.main:create --factory --reload
 ```
 
-The API reads the latest predictions and the models in use from the pipeline outputs, so `uv run dvc repro` (or `dvc pull`) must have run first. The interactive documentation is at http://127.0.0.1:8000/docs.
+The API reads the latest prediction run and its models from PostgreSQL when `DATABASE_URL` is set, otherwise from the pipeline output files; in both cases `uv run dvc repro` must have run first. The interactive documentation is at http://127.0.0.1:8000/docs.
 
 | Endpoint | Answer |
 | --- | --- |

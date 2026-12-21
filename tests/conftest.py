@@ -1,7 +1,14 @@
+from pathlib import Path
+import tempfile
+import uuid
+
+import pgembed
 import pytest
+from sqlalchemy import text
 from synthetic_data import generate
 
 from mister import clean, elo, features, snapshot, validate
+from mister.adapters.outbound.postgres import create_tables, engine_for
 from mister.config import PROJ_ROOT
 from mister.modeling import ablation, evaluate, predict, score, train
 
@@ -53,3 +60,22 @@ def pipeline(tmp_path_factory):
     )
     monkeypatch.undo()
     return root
+
+
+@pytest.fixture(scope="session")
+def postgres_url():
+    data_dir = Path(tempfile.gettempdir()) / "mister-test-postgres"
+    data_dir.mkdir(exist_ok=True)
+    server = pgembed.get_server(data_dir, cleanup_mode="stop")
+    return server.get_uri()
+
+
+@pytest.fixture
+def engine(postgres_url):
+    schema = f"test_{uuid.uuid4().hex[:12]}"
+    engine = engine_for(postgres_url, schema=schema)
+    create_tables(engine, schema)
+    yield engine
+    with engine.begin() as connection:
+        connection.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
+    engine.dispose()

@@ -151,3 +151,13 @@ stages:
     metrics:
       - reports/scores.json:
           cache: false
+  publish:
+    cmd: python -m mister.publish
+    deps:
+      - mister/publish.py
+      - mister/adapters/outbound/postgres.py
+      - data/processed/scores.parquet
+      - reports/train.json
+    metrics:
+      - reports/publish.json:
+          cache: false

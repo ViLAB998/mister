@@ -11,7 +11,7 @@ For each player in a team's roster it estimates the chance of playing, the expec
 The offline pipeline is a sequence of DVC stages, with data on a private remote and experiments tracked in MLflow:
 
 ```
-validate → clean → elo → snapshots → features → evaluate → ablation → train → predict → score
+validate → clean → elo → snapshots → features → evaluate → ablation → train → predict → score → publish
 ```
 
 | Stage | What it does |
@@ -23,6 +23,7 @@ validate → clean → elo → snapshots → features → evaluate → ablation 
 | `evaluate`, `ablation` | walk-forward evaluation of baselines, linear models and LightGBM on five targets |
 | `train` | trains the chosen model of each target and registers it in MLflow as champion or challenger |
 | `predict`, `score` | predictions and expected fantasy points for the next round |
+| `publish` | stores them in PostgreSQL as a new prediction run, read by the API |
 
 ## Quick start
 

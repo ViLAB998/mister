@@ -1,0 +1,128 @@
+import json
+
+from fastapi.testclient import TestClient
+import pandas as pd
+import pytest
+from sqlalchemy import func, select, text
+
+from mister import publish as publish_stage
+from mister.adapters.inbound.api import create_app
+from mister.adapters.outbound.parquet_forecasts import ParquetForecastRepository
+from mister.adapters.outbound.postgres import (
+    PostgresForecastRepository,
+    PostgresModelCatalog,
+    engine_for,
+    players,
+    prediction_runs,
+    publish,
+)
+from mister.adapters.outbound.train_report import TrainReportCatalog
+from mister.application.ports import DataUnavailableError
+
+
+@pytest.fixture
+def outputs(pipeline):
+    scores = pd.read_parquet(pipeline / "processed" / "scores.parquet")
+    report = json.loads((pipeline / "reports" / "train.json").read_text(encoding="utf-8"))
+    return scores, report
+
+
+def by_key(round_forecast):
+    return {player.player_key: player for player in round_forecast.players}
+
+
+def test_published_forecasts_match_the_pipeline_files(engine, pipeline, outputs):
+    publish(engine, *outputs)
+
+    stored = PostgresForecastRepository(engine).next_round()
+    files = ParquetForecastRepository(pipeline / "processed" / "scores.parquet").next_round()
+    assert (stored.season, stored.round) == (files.season, files.round)
+    assert by_key(stored) == by_key(files)
+
+
+def test_published_models_match_the_training_report(engine, pipeline, outputs):
+    publish(engine, *outputs)
+
+    stored = PostgresModelCatalog(engine).champions()
+    files = TrainReportCatalog(pipeline / "reports" / "train.json").champions()
+    assert sorted(stored, key=lambda m: m.target) == sorted(files, key=lambda m: m.target)
+
+
+def test_every_publication_is_a_new_run_and_the_latest_is_served(engine, outputs):
+    scores, report = outputs
+    first = publish(engine, scores, report)
+    later = scores.assign(round=scores["round"] + 1, p_played=0.5)
+    second = publish(engine, later, report)
+
+    assert (first, second) == (1, 2)
+    current = PostgresForecastRepository(engine).next_round()
+    assert current.round == int(scores["round"].iloc[0]) + 1
+    assert {player.forecast.p_played for player in current.players} == {0.5}
+    with engine.connect() as connection:
+        assert connection.execute(select(func.count()).select_from(prediction_runs)).scalar() == 2
+        assert connection.execute(select(func.count()).select_from(players)).scalar() == len(
+            scores
+        )
+
+
+def test_players_follow_their_latest_team(engine, outputs):
+    scores, report = outputs
+    publish(engine, scores, report)
+    moved = scores.copy()
+    moved.loc[0, ["team_id", "team"]] = moved.loc[1, ["opponent_id", "opponent"]].to_list()
+    publish(engine, moved, report)
+
+    with engine.connect() as connection:
+        team = connection.execute(
+            select(players.c.team_id).where(players.c.player_key == moved.loc[0, "player_key"])
+        ).scalar_one()
+    assert team == moved.loc[0, "team_id"]
+
+
+def test_an_empty_database_means_data_unavailable(engine):
+    with pytest.raises(DataUnavailableError):
+        PostgresForecastRepository(engine).next_round()
+    with pytest.raises(DataUnavailableError):
+        PostgresModelCatalog(engine).champions()
+
+
+def test_the_api_serves_the_database(engine, outputs):
+    publish(engine, *outputs)
+    client = TestClient(
+        create_app(PostgresForecastRepository(engine), PostgresModelCatalog(engine))
+    )
+
+    body = client.get("/predictions", params={"limit": 3}).json()
+    assert body["round"] == 7
+    assert len(body["players"]) == 3
+    assert {m["target"] for m in client.get("/models").json()} == set(outputs[1])
+
+
+def test_the_publish_stage_writes_its_report(postgres_url, pipeline, tmp_path, monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", postgres_url)
+
+    publish_stage.main(
+        pipeline / "processed" / "scores.parquet",
+        pipeline / "reports" / "train.json",
+        tmp_path / "publish.json",
+    )
+
+    report = json.loads((tmp_path / "publish.json").read_text(encoding="utf-8"))
+    assert (report["round"], report["matches"], report["players"]) == (7, 3, 114)
+    assert report["run_id"] >= 1
+    with engine_for(postgres_url).connect() as connection:
+        tables = connection.execute(
+            text("select table_name from information_schema.tables where table_schema = 'mister'")
+        ).scalars()
+        assert set(tables) == {"teams", "players", "prediction_runs", "predictions", "run_models"}
+
+
+def test_the_publish_stage_needs_a_database(pipeline, tmp_path, monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+
+    with pytest.raises(publish_stage.typer.Exit):
+        publish_stage.main(
+            pipeline / "processed" / "scores.parquet",
+            pipeline / "reports" / "train.json",
+            tmp_path / "publish.json",
+        )
