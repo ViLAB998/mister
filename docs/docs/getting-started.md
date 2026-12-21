@@ -132,6 +132,23 @@ uv run mlflow ui --backend-store-uri sqlite:///mlflow.db
 
 Then open <http://127.0.0.1:5000> and the `walk-forward` experiment: one parent run per target and model, with one nested run per test season.
 
+## Run the API
+
+```bash
+uv run uvicorn mister.adapters.inbound.main:create --factory --reload
+```
+
+The API reads the latest predictions and the models in use from the pipeline outputs, so `uv run dvc repro` (or `dvc pull`) must have run first. The interactive documentation is at http://127.0.0.1:8000/docs.
+
+| Endpoint | Answer |
+| --- | --- |
+| `GET /health` | `{"status": "ok"}` when the service is up |
+| `GET /predictions` | every roster player of the next round, ranked by expected points; filters `team`, `player` (part of the name, case and accents ignored) and `limit` |
+| `GET /predictions/{player_key}` | one player, or 404 |
+| `GET /models` | the champion model of each target, with version, walk-forward skill and training rows |
+
+When the pipeline outputs are missing, the prediction and model endpoints answer 503.
+
 ## Run the checks
 
 ```bash

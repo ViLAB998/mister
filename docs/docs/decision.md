@@ -2,6 +2,22 @@
 
 Each entry records a decision, why it was taken and what it changes. Newest first.
 
+## 2026-12-21 · Application core and first endpoints
+ 
+**Context.** The pipeline writes the predictions of the next round to files; the application must serve them, and later the lineup and auction advice, without depending on how or where they are stored.
+ 
+**Decision.**
+ 
+- Domain (`mister/domain`): plain data classes for a player's forecast, a round and a model in use, next to the ScoreEngine. No framework and no storage code.
+- Application (`mister/application`): two ports as abstract base classes, `ForecastRepository` (the forecasts of the next round) and `ModelCatalog` (the models in use), and two services. The prediction service computes the expected points with the ScoreEngine, ranks the players, and filters them by team and by part of the name, ignoring case and accents. Missing data is a `DataUnavailableError`, an unknown player a `PlayerNotFoundError`.
+- Outbound adapters: a Parquet repository over `data/processed/scores.parquet` and a catalog over `reports/train.json`. The catalog reads the training report rather than the MLflow registry, because the report travels with the code and the registry is local to the machine that trained.
+- Inbound adapter: FastAPI, built by `create_app` from the two ports, with the adapters wired in one place (`mister/adapters/inbound/main.py`). Endpoints: `/health`, `/predictions` (filters `team`, `player`, `limit`), `/predictions/{player_key}`, `/models`. Missing data answers 503, an unknown player 404.
+ 
+**Consequences.**
+ 
+- Services and API are tested with in-memory fakes of the ports, the adapters on the outputs of the synthetic pipeline.
+- The Parquet repository is temporary: the PostgreSQL adapter replaces it in `main.py` only, as decided on 7 December.
+
 ## 2026-12-19 · Validation of the raw data with Great Expectations
  
 **Context.** The cleaning stage tolerates and counts many anomalies of the GOAL API data (repeated goals, duplicate matches, unknown scorers), but it would also accept data broken in ways that make every later result wrong, such as a team playing itself, an unreadable date or an impossible score, without stopping.

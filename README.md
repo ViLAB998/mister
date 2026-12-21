@@ -36,6 +36,10 @@ uv run pytest
 
 `dvc pull` needs read access to the data remote; without it, the data can be downloaded again from the original sources. The tests do not need the data: they run the whole pipeline on synthetic data generated on the fly. See [Getting started](docs/docs/getting-started.md).
 
+## API
+
+`uv run uvicorn mister.adapters.inbound.main:create --factory` serves the predictions of the next round and the models in use; the interactive documentation is at `/docs`.
+
 ## Documentation
 
 The documentation is in `docs/` and is built with MkDocs (`uv run mkdocs serve -f docs/mkdocs.yml`):
