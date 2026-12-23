@@ -2,7 +2,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
-from mister.application.ports.inbound import PlayerPoints, RoundPoints
+from mister.application.ports.inbound import LineupPoints, LineupQuery, PlayerPoints, RoundPoints
 from mister.domain.forecasts import ModelInfo
 from mister.domain.scoring import Role
 
@@ -57,6 +57,40 @@ class RoundPredictions(BaseModel):
             season=points.season,
             round=points.round,
             players=[PlayerPrediction.of(player) for player in points.players],
+        )
+
+
+class LineupRequest(BaseModel):
+    players: list[str] = Field(min_length=11, description="Player keys of the roster")
+    roles: dict[str, Role] = Field(
+        default_factory=dict, description="Roles to use instead of ours"
+    )
+    formations: list[str] | None = Field(None, description="Allowed formations, e.g. 3-4-3")
+    locked: list[str] = Field(default_factory=list, description="Players that must start")
+    excluded: list[str] = Field(default_factory=list, description="Players that must not play")
+    max_per_team: int | None = Field(None, ge=1, description="Most starters from one team")
+
+    def query(self) -> LineupQuery:
+        return LineupQuery(**self.model_dump())
+
+
+class Lineup(BaseModel):
+    season: int
+    round: int
+    formation: str
+    exp_points: float
+    starters: list[PlayerPrediction]
+    bench: list[PlayerPrediction]
+
+    @classmethod
+    def of(cls, lineup: LineupPoints) -> "Lineup":
+        return cls(
+            season=lineup.season,
+            round=lineup.round,
+            formation=lineup.formation,
+            exp_points=lineup.exp_points,
+            starters=[PlayerPrediction.of(player) for player in lineup.starters],
+            bench=[PlayerPrediction.of(player) for player in lineup.bench],
         )
 
 

@@ -32,6 +32,7 @@ dependencies = [
     "great-expectations>=1.25.0",
     "sqlalchemy>=2.1.10",
     "psycopg[binary]>=3.3.10",
+    "pulp[highs]>=4.4.0",
 ]
 
 [dependency-groups]

@@ -40,7 +40,7 @@ uv run pytest
 
 ## API
 
-`uv run uvicorn mister.adapters.inbound.main:create --factory` serves the predictions of the next round and the models in use; the interactive documentation is at `/docs`.
+`uv run uvicorn mister.adapters.inbound.main:create --factory` serves the predictions of the next round, the best lineup of a roster and the models in use; the interactive documentation is at `/docs`.
 
 ## Documentation
 

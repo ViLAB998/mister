@@ -150,6 +150,7 @@ The API reads the latest prediction run and its models from PostgreSQL when `DAT
 | `GET /health` | `{"status": "ok"}` when the service is up |
 | `GET /predictions` | every roster player of the next round with his role, ranked by expected points; filters `team`, `player` (part of the name, case and accents ignored), `role` (`P`, `D`, `C`, `A`) and `limit` |
 | `GET /predictions/{player_key}` | one player, or 404 |
+| `POST /lineup` | the best eleven of a roster for the next round: body with `players` (player keys), and optionally `roles` (roles to use instead of ours), `formations` (allowed, default 3-4-3, 3-5-2, 4-3-3, 4-4-2, 4-5-1, 5-3-2, 5-4-1), `locked`, `excluded`, `max_per_team`; answers the formation, the starters and the bench ordered by role and expected points, or 422 with the players that prevent it |
 | `GET /models` | the champion model of each target, with version, walk-forward skill and training rows |
 
 When the pipeline outputs are missing, the prediction and model endpoints answer 503.

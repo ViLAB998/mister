@@ -40,6 +40,29 @@ ROUND = RoundForecast(
     ],
 )
 
+SQUAD_ROLES = "PPDDDDDDCCCCCCAAAA"
+
+
+def squad_player(i, role):
+    team = ("Inter", "Milan", "Roma")[i % 3]
+    return player(
+        f"s{i:02d}",
+        f"Player {i:02d}",
+        team,
+        "Lecce",
+        Role(role),
+        p_played=0.95 - 0.04 * i,
+        goals=0.05 * (i % 5),
+        conceded=1.0,
+    )
+
+
+SQUAD = RoundForecast(
+    season=2026,
+    round=16,
+    players=[squad_player(i, role) for i, role in enumerate(SQUAD_ROLES)],
+)
+
 MODELS = [
     ModelInfo("played", "lightgbm", "2", 0.5129, 0.12183, 126152, "2021-2026"),
     ModelInfo("sent_off", "rate_x_played", "2", 0.001, 0.00263, 126152, "2021-2026"),

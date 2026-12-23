@@ -7,11 +7,18 @@ from fastapi.responses import JSONResponse
 from mister.adapters.inbound.schemas import (
     ChampionModel,
     Health,
+    Lineup,
+    LineupRequest,
     PlayerPrediction,
     RoundPredictions,
 )
-from mister.application.errors import DataUnavailableError, PlayerNotFoundError
+from mister.application.errors import (
+    DataUnavailableError,
+    InvalidLineupError,
+    PlayerNotFoundError,
+)
 from mister.application.ports.inbound import (
+    BuildLineup,
     GetPlayerForecast,
     ListChampionModels,
     RankNextRound,
@@ -31,6 +38,7 @@ def create_app(
     rank_next_round: RankNextRound,
     get_player_forecast: GetPlayerForecast,
     list_champion_models: ListChampionModels,
+    build_lineup: BuildLineup,
 ) -> FastAPI:
     app = FastAPI(
         title="Mister",
@@ -46,6 +54,12 @@ def create_app(
     def not_found(request: Request, error: PlayerNotFoundError) -> JSONResponse:
         return JSONResponse(
             status_code=404, content={"detail": f"No prediction for player {error.args[0]}"}
+        )
+
+    @app.exception_handler(InvalidLineupError)
+    def invalid_lineup(request: Request, error: InvalidLineupError) -> JSONResponse:
+        return JSONResponse(
+            status_code=422, content={"detail": str(error), "players": error.players}
         )
 
     @app.get("/health", tags=["service"])
@@ -65,6 +79,10 @@ def create_app(
     @app.get("/predictions/{player_key}", tags=["predictions"])
     def player_prediction(player_key: str) -> PlayerPrediction:
         return PlayerPrediction.of(get_player_forecast.execute(player_key))
+
+    @app.post("/lineup", tags=["advice"])
+    def best_lineup(request: LineupRequest) -> Lineup:
+        return Lineup.of(build_lineup.execute(request.query()))
 
     @app.get("/models", tags=["models"])
     def models_in_use() -> list[ChampionModel]:
