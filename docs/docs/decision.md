@@ -2,6 +2,22 @@
 
 Each entry records a decision, why it was taken and what it changes. Newest first.
 
+## 2026-12-23 · Best lineup as an integer program with PuLP and HiGHS
+ 
+**Context.** Given the roster of a fantasy team, Mister must choose the eleven starters with the highest expected points in an allowed formation. Rosters are not stored, so the user sends the roster with every request.
+ 
+**Decision.**
+ 
+- Request: the roster as player keys; optionally roles that replace ours, the allowed formations (default the seven of classic fantasy football: 3-4-3, 3-5-2, 4-3-3, 4-4-2, 4-5-1, 5-3-2, 5-4-1), players that must start (`locked`) or must not play (`excluded`), and the most starters from one team.
+- Model: a binary variable per player and per formation; exactly one formation; for each role, the players picked equal the slots of the chosen formation; locked players are picked; the starters of each team stay under the cap. The objective is the sum of the expected points, computed with each player's role.
+- PuLP 4 models the problem and HiGHS solves it (`pulp[highs]`): PuLP 4 ships without a solver, and HiGHS is open source with wheels for Windows, Linux and macOS.
+- The solver sits behind an outbound port, `LineupSolver`; the `BuildLineup` use case checks the request, applies the roles given by the user, computes the expected points, and orders starters and bench by role and expected points.
+- Requests that cannot be answered get a 422 naming the players involved: no prediction for the next round, not in the roster, both locked and excluded, no role, or no allowed formation that can be filled.
+ 
+**Alternatives considered.** Taking the best players of each role for every formation is exact as long as the only constraint is the formation, and stops being so with locked players and a cap per team, or with later constraints such as players of the same match. The integer program keeps one model for every constraint. The tests compare it with an exhaustive search on small random rosters.
+ 
+**Consequences.** A lineup takes a few milliseconds. A new constraint is one more line in the model. The bench is ordered by role and expected points, not optimised for substitutions.
+ 
 ## 2026-12-21 · Use cases as inbound ports
  
 **Context.** The application layer had only outbound ports (`ForecastRepository`, `ModelCatalog`); the API built and called two concrete services. The next features (lineup, auction, similar players) each add an operation, and the API should not depend on how any of them is implemented.

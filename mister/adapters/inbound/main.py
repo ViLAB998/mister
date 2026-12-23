@@ -9,8 +9,10 @@ from mister.adapters.outbound.postgres import (
     PostgresModelCatalog,
     engine_for,
 )
+from mister.adapters.outbound.pulp_solver import PulpLineupSolver
 from mister.adapters.outbound.train_report import TrainReportCatalog
 from mister.application.ports.outbound import ForecastRepository, ModelCatalog
+from mister.application.use_cases.lineup import BuildLineupService
 from mister.application.use_cases.models import ListChampionModelsService
 from mister.application.use_cases.predictions import (
     GetPlayerForecastService,
@@ -24,6 +26,7 @@ def build_app(forecasts: ForecastRepository, models: ModelCatalog) -> FastAPI:
         rank_next_round=RankNextRoundService(forecasts),
         get_player_forecast=GetPlayerForecastService(forecasts),
         list_champion_models=ListChampionModelsService(models),
+        build_lineup=BuildLineupService(forecasts, PulpLineupSolver()),
     )
 
 

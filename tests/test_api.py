@@ -1,10 +1,12 @@
-from fakes import FakeForecasts, FakeModels
+from fakes import SQUAD, FakeForecasts, FakeModels
 from fastapi.testclient import TestClient
 import pytest
 
 from mister.adapters.inbound.api import create_app
 from mister.adapters.inbound.main import build_app
+from mister.adapters.outbound.pulp_solver import PulpLineupSolver
 from mister.application.ports.inbound import RankNextRound, RoundPoints, RoundQuery
+from mister.application.use_cases.lineup import BuildLineupService
 from mister.application.use_cases.models import ListChampionModelsService
 from mister.application.use_cases.predictions import GetPlayerForecastService
 from mister.domain.scoring import Role
@@ -86,7 +88,13 @@ def test_missing_data_is_a_503():
 def test_openapi_documents_every_endpoint(client):
     paths = client.get("/openapi.json").json()["paths"]
 
-    assert set(paths) == {"/health", "/predictions", "/predictions/{player_key}", "/models"}
+    assert set(paths) == {
+        "/health",
+        "/predictions",
+        "/predictions/{player_key}",
+        "/lineup",
+        "/models",
+    }
 
 
 class RecordingRanking(RankNextRound):
@@ -105,6 +113,7 @@ def test_the_api_only_turns_parameters_into_a_query():
             ranking,
             GetPlayerForecastService(FakeForecasts()),
             ListChampionModelsService(FakeModels()),
+            BuildLineupService(FakeForecasts(), PulpLineupSolver()),
         )
     )
 
@@ -112,3 +121,43 @@ def test_the_api_only_turns_parameters_into_a_query():
 
     assert ranking.queries == [RoundQuery(team="Inter", role=Role.DEFENDER, limit=5)]
     assert body == {"season": 2026, "round": 16, "players": []}
+
+
+@pytest.fixture
+def squad_client():
+    return TestClient(build_app(FakeForecasts(SQUAD), FakeModels()))
+
+
+def test_best_lineup(squad_client):
+    keys = [p.player_key for p in SQUAD.players]
+
+    response = squad_client.post("/lineup", json={"players": keys, "formations": ["4-4-2"]})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["formation"] == "4-4-2"
+    assert [p["role"] for p in body["starters"]] == ["P"] + ["D"] * 4 + ["C"] * 4 + ["A"] * 2
+    assert len(body["bench"]) == len(keys) - 11
+    assert body["exp_points"] == pytest.approx(sum(p["exp_points"] for p in body["starters"]))
+
+
+def test_lineup_errors_name_the_players(squad_client):
+    keys = [p.player_key for p in SQUAD.players]
+
+    response = squad_client.post("/lineup", json={"players": [*keys, "nobody"]})
+
+    assert response.status_code == 422
+    assert response.json()["players"] == ["nobody"]
+
+
+def test_lineup_request_is_validated(squad_client):
+    keys = [p.player_key for p in SQUAD.players]
+
+    assert squad_client.post("/lineup", json={"players": keys[:5]}).status_code == 422
+    assert (
+        squad_client.post("/lineup", json={"players": keys, "roles": {"s00": "X"}}).status_code
+        == 422
+    )
+    assert (
+        squad_client.post("/lineup", json={"players": keys, "max_per_team": 0}).status_code == 422
+    )
