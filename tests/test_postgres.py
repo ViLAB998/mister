@@ -8,10 +8,12 @@ from sqlalchemy import func, select, text
 from mister import publish as publish_stage
 from mister.adapters.inbound.main import build_app
 from mister.adapters.outbound.parquet_forecasts import ParquetForecastRepository
+from mister.adapters.outbound.parquet_projection import ParquetProjectionRepository
 from mister.adapters.outbound.postgres import (
     SCHEMA,
     PostgresForecastRepository,
     PostgresModelCatalog,
+    PostgresProjectionRepository,
     engine_for,
     players,
     prediction_runs,
@@ -25,7 +27,8 @@ from mister.application.errors import DataUnavailableError
 def outputs(pipeline):
     scores = pd.read_parquet(pipeline / "processed" / "scores.parquet")
     report = json.loads((pipeline / "reports" / "train.json").read_text(encoding="utf-8"))
-    return scores, report
+    projection = pd.read_parquet(pipeline / "processed" / "projection.parquet")
+    return scores, report, projection
 
 
 def by_key(round_forecast):
@@ -41,6 +44,15 @@ def test_published_forecasts_match_the_pipeline_files(engine, pipeline, outputs)
     assert by_key(stored) == by_key(files)
 
 
+def test_published_projection_matches_the_pipeline_files(engine, pipeline, outputs):
+    publish(engine, *outputs)
+
+    stored = PostgresProjectionRepository(engine).season()
+    files = ParquetProjectionRepository(pipeline / "processed" / "projection.parquet").season()
+    assert (stored.season, stored.from_round) == (files.season, files.from_round)
+    assert by_key(stored) == by_key(files)
+
+
 def test_published_models_match_the_training_report(engine, pipeline, outputs):
     publish(engine, *outputs)
 
@@ -50,10 +62,10 @@ def test_published_models_match_the_training_report(engine, pipeline, outputs):
 
 
 def test_every_publication_is_a_new_run_and_the_latest_is_served(engine, outputs):
-    scores, report = outputs
-    first = publish(engine, scores, report)
+    scores, report, projection = outputs
+    first = publish(engine, scores, report, projection)
     later = scores.assign(round=scores["round"] + 1, p_played=0.5)
-    second = publish(engine, later, report)
+    second = publish(engine, later, report, projection)
 
     assert (first, second) == (1, 2)
     current = PostgresForecastRepository(engine).next_round()
@@ -67,11 +79,11 @@ def test_every_publication_is_a_new_run_and_the_latest_is_served(engine, outputs
 
 
 def test_players_follow_their_latest_team(engine, outputs):
-    scores, report = outputs
-    publish(engine, scores, report)
+    scores, report, projection = outputs
+    publish(engine, scores, report, projection)
     moved = scores.copy()
     moved.loc[0, ["team_id", "team"]] = moved.loc[1, ["opponent_id", "opponent"]].to_list()
-    publish(engine, moved, report)
+    publish(engine, moved, report, projection)
 
     with engine.connect() as connection:
         team = connection.execute(
@@ -85,18 +97,26 @@ def test_an_empty_database_means_data_unavailable(engine):
         PostgresForecastRepository(engine).next_round()
     with pytest.raises(DataUnavailableError):
         PostgresModelCatalog(engine).champions()
+    with pytest.raises(DataUnavailableError):
+        PostgresProjectionRepository(engine).season()
 
 
 def test_the_api_serves_the_database(engine, outputs):
     publish(engine, *outputs)
     client = TestClient(
-        build_app(PostgresForecastRepository(engine), PostgresModelCatalog(engine))
+        build_app(
+            PostgresForecastRepository(engine),
+            PostgresModelCatalog(engine),
+            PostgresProjectionRepository(engine),
+        )
     )
 
     body = client.get("/predictions", params={"limit": 3}).json()
     assert body["round"] == 7
     assert len(body["players"]) == 3
     assert {m["target"] for m in client.get("/models").json()} == set(outputs[1])
+    season = client.get("/projections", params={"limit": 3}).json()
+    assert (season["from_round"], len(season["players"])) == (7, 3)
 
 
 @pytest.fixture
@@ -118,6 +138,7 @@ def test_the_publish_stage_writes_its_report(
 
     publish_stage.main(
         pipeline / "processed" / "scores.parquet",
+        pipeline / "processed" / "projection.parquet",
         pipeline / "reports" / "train.json",
         tmp_path / "publish.json",
     )
@@ -130,7 +151,14 @@ def test_the_publish_stage_writes_its_report(
             text("select table_name from information_schema.tables where table_schema = :schema"),
             {"schema": SCHEMA},
         ).scalars()
-        assert set(tables) == {"teams", "players", "prediction_runs", "predictions", "run_models"}
+        assert set(tables) == {
+            "teams",
+            "players",
+            "prediction_runs",
+            "predictions",
+            "projections",
+            "run_models",
+        }
 
 
 def test_the_publish_stage_needs_a_database(pipeline, tmp_path, monkeypatch):
@@ -139,6 +167,7 @@ def test_the_publish_stage_needs_a_database(pipeline, tmp_path, monkeypatch):
     with pytest.raises(publish_stage.typer.Exit):
         publish_stage.main(
             pipeline / "processed" / "scores.parquet",
+            pipeline / "processed" / "projection.parquet",
             pipeline / "reports" / "train.json",
             tmp_path / "publish.json",
         )

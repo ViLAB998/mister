@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from mister.dataset import NEXT_ROUND_FILE, season_dir
+from mister.dataset import NEXT_ROUND_FILE, SEASON_FILE, season_dir
 
 TEAMS = ["Aurora", "Borgo", "Castello", "Dolomiti", "Etna", "Faro"]
 ROLES = {"P": 2, "D": 6, "C": 6, "A": 4}
@@ -279,6 +279,28 @@ def fixture(season: int, number: int, kickoff: datetime, home: int, away: int) -
     }
 
 
+def write_fixtures(
+    output_dir: Path,
+    season: int,
+    calendar: list[list[tuple[int, int]]],
+    start: datetime,
+    next_number: int,
+) -> None:
+    rounds = {
+        number: [
+            fixture(season, number, start + timedelta(weeks=number - 1), home, away)
+            for home, away in pairs
+        ]
+        for number, pairs in enumerate(calendar, start=1)
+        if number >= next_number
+    }
+    output_dir.mkdir(parents=True, exist_ok=True)
+    next_round = {"season": season, "round": next_number, "fixtures": rounds[next_number]}
+    remaining = {"season": season, "fixtures": [f for games in rounds.values() for f in games]}
+    for name, payload in ((NEXT_ROUND_FILE, next_round), (SEASON_FILE, remaining)):
+        (output_dir / name).write_text(json.dumps(payload, indent=1), encoding="utf-8")
+
+
 def history_results(league: League, season: int) -> pd.DataFrame:
     rng = league.rng
     rows = []
@@ -324,11 +346,7 @@ def generate(
         for number, pairs in enumerate(calendar, start=1):
             kickoff = start + timedelta(weeks=number - 1)
             if current and number > rounds_played:
-                fixtures = [fixture(season, number, kickoff, home, away) for home, away in pairs]
-                payload = {"season": season, "round": number, "fixtures": fixtures}
-                fixtures_path = output_dir / "fixtures" / NEXT_ROUND_FILE
-                fixtures_path.parent.mkdir(parents=True, exist_ok=True)
-                fixtures_path.write_text(json.dumps(payload, indent=1), encoding="utf-8")
+                write_fixtures(output_dir / "fixtures", season, calendar, start, number)
                 break
             matches = [play(league, season, number, kickoff, home, away) for home, away in pairs]
             played += len(matches)

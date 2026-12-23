@@ -1,6 +1,6 @@
 import pulp
 
-from mister.application.ports.outbound import LineupSolver
+from mister.application.ports.outbound import AuctionSolver, LineupSolver
 from mister.domain.lineup import Candidate, Formation
 from mister.domain.scoring import Role
 
@@ -43,3 +43,26 @@ class PulpLineupSolver(LineupSolver):
             return None
         formation = next(f for f, u in zip(formations, use, strict=True) if u.value() > CHOSEN)
         return formation, [c.key for c in candidates if pick[c.key].value() > CHOSEN]
+
+
+class PulpAuctionSolver(AuctionSolver):
+    def solve(
+        self,
+        candidates: list[Candidate],
+        prices: dict[str, float],
+        slots: dict[Role, int],
+        budget: float,
+    ) -> list[str] | None:
+        problem = pulp.LpProblem("auction", pulp.LpMaximize)
+        buy = {
+            c.key: problem.add_variable(f"buy_{i}", cat="Binary") for i, c in enumerate(candidates)
+        }
+        problem += pulp.lpSum(c.exp_points * buy[c.key] for c in candidates)
+        for role, count in slots.items():
+            problem += pulp.lpSum(buy[c.key] for c in candidates if c.role is role) == count
+        problem += pulp.lpSum(prices[c.key] * buy[c.key] for c in candidates) <= budget
+
+        result = problem.solve(pulp.HiGHS(msg=False))
+        if result.status != pulp.LpSolveStatus.Optimal:
+            return None
+        return [c.key for c in candidates if buy[c.key].value() > CHOSEN]

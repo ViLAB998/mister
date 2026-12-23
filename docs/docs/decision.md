@@ -2,6 +2,60 @@
 
 Each entry records a decision, why it was taken and what it changes. Newest first.
 
+## 2026-12-23 · Auction prices, target team and cheaper similar players
+ 
+**Context.** Fantasy leagues buy players at an auction at the start of the season and again in January. Mister must say what each player is worth, which team to aim for with the credits available, what to bid, and which cheaper players look alike. The decision of 7 December rules out prices from outside sources: the value comes from our expected points.
+ 
+**Decision.**
+ 
+- League settings in every request: teams, credits, quotas per role and the share of the credits spent on each role (default 10 teams, 500 credits, 3 P, 8 D, 8 C, 6 A, budgets 8%, 17%, 30%, 45%, minimum price 1).
+- Fair price, value over replacement: the expected points of the rest of the season, minus those of the first player of the same role left unsold when every team fills its quota. The budget of each role, above the minimum price of its places, is shared among its players in proportion to this surplus, so the players that will be bought cost exactly the credits of the league.
+- Budgets per role, because a single budget priced a starting goalkeeper close to the best forward (Maignan 52 credits, Thuram 61 on the data of round 17): ten teams buy 30 goalkeepers but Serie A has 20 starters, so the replacement goalkeeper scores almost nothing and every starter shows a large surplus. Real auctions spend little on goalkeepers and most on forwards, and the shares follow that habit.
+- Price range: the fair price of the expected points minus and plus their standard deviation, estimated from the season totals (appearances as a binomial, goals, assists, cards and goals conceded as Poisson counts). Below `low` the player is a bargain; above `high` paying more is not worth it.
+- Target team: an integer program, solved with PuLP and HiGHS like the lineup, chooses the players for the open places of each role that maximise the expected points with total fair price within the credits. Players kept (January auction) fill their places, players of other teams are out of the market. Each purchase comes with the best alternatives of the same role that cost at most its `high`.
+- Similar players: the profile per match (share of matches played, goals, assists, cards per appearance, goals conceded) standardised within the role; the closest players with a lower fair price, with similarity 1 / (1 + distance).
+- Players without a role cannot be priced: they are left out of the market and named in the errors.
+ 
+**Alternatives considered.** A price range around the fair price by a fixed percentage: arbitrary, while the deviation of the expected points widens the range for the players whose output is less certain. A willingness to pay from solving the target team again with each player forced in: exact, but one integer program per player and price.
+ 
+**Consequences.** The fixed base vote gives about 120 points to any regular starter over 20 matches, so the differences between players come mostly from goals, assists and cards, and prices within a role stay closer than at a real auction. Prices inherit the limits of the projection: today's form, no injuries or transfers ahead, players new to Serie A undervalued. Real auctions often push the stars above value over replacement; the `high` price is the guide to how far to follow.
+
+## 2026-12-23 · Auction prices, target team and cheaper similar players
+ 
+**Context.** Fantasy leagues buy players at an auction at the start of the season and again in January. Mister must say what each player is worth, which team to aim for with the credits available, what to bid, and which cheaper players look alike. The decision of 7 December rules out prices from outside sources: the value comes from our expected points.
+ 
+**Decision.**
+ 
+- League settings in every request: teams, credits, quotas per role (default 10 teams, 500 credits, 3 P, 8 D, 8 C, 6 A, minimum price 1).
+- Fair price, value over replacement: the expected points of the rest of the season, minus those of the first player of the same role left unsold when every team fills its quota. The credits above the minimum price of every roster place are shared in proportion to this surplus, so the players that will be bought cost exactly the credits of the league.
+- Price range: the fair price of the expected points minus and plus their standard deviation, estimated from the season totals (appearances as a binomial, goals, assists, cards and goals conceded as Poisson counts). Below `low` the player is a bargain; above `high` paying more is not worth it.
+- Target team: an integer program, solved with PuLP and HiGHS like the lineup, chooses the players for the open places of each role that maximise the expected points with total fair price within the credits. Players kept (January auction) fill their places, players of other teams are out of the market. Each purchase comes with the best alternatives of the same role that cost at most its `high`.
+- Similar players: the profile per match (share of matches played, goals, assists, cards per appearance, goals conceded) standardised within the role; the closest players with a lower fair price, with similarity 1 / (1 + distance).
+- Players without a role cannot be priced: they are left out of the market and named in the errors.
+ 
+**Alternatives considered.** A price range around the fair price by a fixed percentage: arbitrary, while the deviation of the expected points widens the range for the players whose output is less certain. A willingness to pay from solving the target team again with each player forced in: exact, but one integer program per player and price.
+ 
+**Consequences.** Prices inherit the limits of the projection: today's form, no injuries or transfers ahead, players new to Serie A undervalued. Real auctions often push the stars above value over replacement; the `high` price is the guide to how far to follow.
+ 
+## 2026-12-23 · Expected points over the rest of the season
+ 
+**Context.** An auction buys players for the whole season, or for its second half at the January auction, so the value of a player is his expected fantasy points over the matches left, not over the next round alone.
+ 
+**Decision.**
+ 
+- `dataset fixtures` also saves every fixture not played yet (`season.json`). The season calendar already downloaded for the next round has teams, round and kickoff of every match, so it costs no further request.
+- A `project` stage, after `score`, builds one row per roster player and remaining match of his team. The player features (form, minutes, season and career rates) are those of the next round, frozen; the match features (home, Elo of team and opponent with the expected result, recent goals of team and opponent, start of season) are those of each match, with the current ratings. The champion models predict every row, and the expected points use the player's role.
+- Per player the stage keeps the sums over the remaining matches (appearances, goals, assists, cards, goals conceded while playing), so the ScoreEngine gives the season points from them with any league rules: the points are linear in these totals, and the goals conceded of a goalkeeper are kept as conceded while playing divided by appearances.
+- The projection is published with each run, in a `projections` table, and served by `GET /projections`, ranked by expected points. `RoundQuery` becomes `PlayerQuery`, since it now filters the season too.
+- Tests check that the rows of the next round are exactly the rows of `predict`, and that the season totals give back the sum of the points of every match.
+ 
+**Alternatives considered.** Rolling the player features forward match by match: the models would read the unplayed matches as absences, and the chance of playing would fade over the season. Multiplying the points of the next round by the matches left: it ignores the opponents and the home matches still to play.
+ 
+**Consequences.**
+ 
+- The projection keeps today's form for the whole season: it sees neither injuries nor transfers ahead, and players new to Serie A, with no history, are undervalued.
+- About 11,000 rows at the January auction (600 players, 19 matches), predicted in a few seconds.
+
 ## 2026-12-23 · Best lineup as an integer program with PuLP and HiGHS
  
 **Context.** Given the roster of a fantasy team, Mister must choose the eleven starters with the highest expected points in an allowed formation. Rosters are not stored, so the user sends the roster with every request.

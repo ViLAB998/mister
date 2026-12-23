@@ -10,7 +10,7 @@ from synthetic_data import generate
 from mister import clean, elo, features, roles, snapshot, validate
 from mister.adapters.outbound.postgres import create_tables, engine_for
 from mister.config import PROJ_ROOT
-from mister.modeling import ablation, evaluate, predict, score, train
+from mister.modeling import ablation, evaluate, predict, project, score, train
 
 
 @pytest.fixture(scope="session")
@@ -30,7 +30,7 @@ def pipeline(tmp_path_factory):
     monkeypatch = pytest.MonkeyPatch()
     monkeypatch.delenv("MLFLOW_TRACKING_URI", raising=False)
     setup = evaluate.setup_mlflow
-    for module in (train, predict):
+    for module in (train, predict, project):
         monkeypatch.setattr(
             module, "setup_mlflow", lambda experiment: setup(root=root, experiment=experiment)
         )
@@ -64,6 +64,14 @@ def pipeline(tmp_path_factory):
         params,
         processed / "scores.parquet",
         reports / "scores.json",
+    )
+    project.main(
+        raw / "fixtures",
+        interim,
+        processed / "roles.parquet",
+        params,
+        processed / "projection.parquet",
+        reports / "projection.json",
     )
     monkeypatch.undo()
     return root

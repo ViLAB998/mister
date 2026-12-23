@@ -1,8 +1,21 @@
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
-from mister.application.ports.inbound import LineupPoints, LineupQuery, PlayerPoints, RoundPoints
+from mister.application.ports.inbound import (
+    AdviceQuery,
+    AuctionAdvice,
+    LineupPoints,
+    LineupQuery,
+    PlayerPoints,
+    PricedPlayer,
+    PriceList,
+    ProjectedPoints,
+    RoundPoints,
+    SeasonPoints,
+    SimilarPlayer,
+)
+from mister.domain.auction import League
 from mister.domain.forecasts import ModelInfo
 from mister.domain.scoring import Role
 
@@ -58,6 +71,178 @@ class RoundPredictions(BaseModel):
             round=points.round,
             players=[PlayerPrediction.of(player) for player in points.players],
         )
+
+
+class PlayerSeason(BaseModel):
+    player_key: str
+    name: str
+    team: str
+    role: Role | None
+    matches: int = Field(ge=0)
+    exp_appearances: float = Field(ge=0)
+    exp_goals: float = Field(ge=0)
+    exp_assists: float = Field(ge=0)
+    exp_yellow_cards: float = Field(ge=0)
+    exp_red_cards: float = Field(ge=0)
+    exp_goals_conceded: float = Field(ge=0)
+    exp_points: float
+
+    @classmethod
+    def of(cls, projected: ProjectedPoints) -> "PlayerSeason":
+        player, totals = projected.player, projected.player.totals
+        return cls(
+            player_key=player.player_key,
+            name=player.name,
+            team=player.team,
+            role=player.role,
+            matches=player.matches,
+            exp_appearances=totals.p_played,
+            exp_goals=totals.exp_goals,
+            exp_assists=totals.exp_assists,
+            exp_yellow_cards=totals.p_yellow_card,
+            exp_red_cards=totals.p_sent_off,
+            exp_goals_conceded=totals.exp_goals_conceded,
+            exp_points=projected.exp_points,
+        )
+
+
+class SeasonProjections(BaseModel):
+    season: int
+    from_round: int
+    players: list[PlayerSeason]
+
+    @classmethod
+    def of(cls, points: SeasonPoints) -> "SeasonProjections":
+        return cls(
+            season=points.season,
+            from_round=points.from_round,
+            players=[PlayerSeason.of(player) for player in points.players],
+        )
+
+
+class LeagueSettings(BaseModel):
+    teams: int = Field(10, ge=2, le=20, description="Teams in the league")
+    credits: int = Field(500, ge=25, description="Credits of each team at the auction")
+    goalkeepers: int = Field(3, ge=1, le=5)
+    defenders: int = Field(8, ge=3, le=12)
+    midfielders: int = Field(8, ge=3, le=12)
+    forwards: int = Field(6, ge=1, le=10)
+    budget_goalkeepers: int = Field(8, ge=0, le=100, description="Percent of credits for P")
+    budget_defenders: int = Field(17, ge=0, le=100, description="Percent of credits for D")
+    budget_midfielders: int = Field(30, ge=0, le=100, description="Percent of credits for C")
+    budget_forwards: int = Field(45, ge=0, le=100, description="Percent of credits for A")
+
+    @model_validator(mode="after")
+    def budgets_add_up(self) -> "LeagueSettings":
+        self.league()
+        return self
+
+    def league(self) -> League:
+        return League(**self.model_dump())
+
+
+class PlayerPrice(BaseModel):
+    player_key: str
+    name: str
+    team: str
+    role: Role | None
+    exp_points: float
+    price: int = Field(description="Fair price from the expected points of the season")
+    low: int = Field(description="Bargain below this price")
+    high: int = Field(description="Most worth paying")
+
+    @classmethod
+    def of(cls, priced: PricedPlayer) -> "PlayerPrice":
+        player = priced.player
+        return cls(
+            player_key=player.player_key,
+            name=player.name,
+            team=player.team,
+            role=player.role,
+            exp_points=priced.exp_points,
+            price=priced.price,
+            low=priced.low,
+            high=priced.high,
+        )
+
+
+class AuctionPrices(BaseModel):
+    season: int
+    from_round: int
+    league: LeagueSettings
+    players: list[PlayerPrice]
+
+    @classmethod
+    def of(cls, prices: PriceList) -> "AuctionPrices":
+        return cls(
+            season=prices.season,
+            from_round=prices.from_round,
+            league=LeagueSettings(
+                **{name: getattr(prices.league, name) for name in LeagueSettings.model_fields}
+            ),
+            players=[PlayerPrice.of(player) for player in prices.players],
+        )
+
+
+class AdviceRequest(BaseModel):
+    league: LeagueSettings = Field(default_factory=LeagueSettings)
+    credits_left: int | None = Field(None, ge=0, description="Default: the credits of the league")
+    owned: list[str] = Field(default_factory=list, description="Players already in the roster")
+    taken: list[str] = Field(default_factory=list, description="Players owned by other teams")
+    alternatives: int = Field(3, ge=0, le=10)
+
+    def query(self) -> AdviceQuery:
+        return AdviceQuery(
+            league=self.league.league(),
+            credits_left=self.credits_left,
+            owned=self.owned,
+            taken=self.taken,
+            alternatives=self.alternatives,
+        )
+
+
+class PurchaseAdvice(BaseModel):
+    player: PlayerPrice
+    alternatives: list[PlayerPrice]
+
+
+class Advice(BaseModel):
+    season: int
+    from_round: int
+    credits_left: int
+    spent: int
+    remaining: int
+    exp_points: float
+    owned: list[PlayerPrice]
+    buy: list[PurchaseAdvice]
+
+    @classmethod
+    def of(cls, advice: AuctionAdvice) -> "Advice":
+        return cls(
+            season=advice.season,
+            from_round=advice.from_round,
+            credits_left=advice.credits_left,
+            spent=advice.spent,
+            remaining=advice.credits_left - advice.spent,
+            exp_points=advice.exp_points,
+            owned=[PlayerPrice.of(player) for player in advice.owned],
+            buy=[
+                PurchaseAdvice(
+                    player=PlayerPrice.of(purchase.player),
+                    alternatives=[PlayerPrice.of(other) for other in purchase.alternatives],
+                )
+                for purchase in advice.buy
+            ],
+        )
+
+
+class Similar(BaseModel):
+    player: PlayerPrice
+    similarity: float = Field(ge=0, le=1)
+
+    @classmethod
+    def of(cls, similar: SimilarPlayer) -> "Similar":
+        return cls(player=PlayerPrice.of(similar.player), similarity=similar.similarity)
 
 
 class LineupRequest(BaseModel):

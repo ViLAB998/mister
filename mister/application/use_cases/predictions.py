@@ -4,12 +4,12 @@ from mister.application.errors import PlayerNotFoundError
 from mister.application.ports.inbound import (
     GetPlayerForecast,
     PlayerPoints,
+    PlayerQuery,
     RankNextRound,
     RoundPoints,
-    RoundQuery,
 )
 from mister.application.ports.outbound import ForecastRepository
-from mister.domain.forecasts import PlayerForecast
+from mister.domain.forecasts import PlayerForecast, PlayerProjection
 from mister.domain.scoring import ScoreEngine
 
 
@@ -24,7 +24,7 @@ def points(engine: ScoreEngine, player: PlayerForecast) -> PlayerPoints:
     )
 
 
-def matches(player: PlayerForecast, query: RoundQuery) -> bool:
+def matches(player: PlayerForecast | PlayerProjection, query: PlayerQuery) -> bool:
     return (
         (not query.team or normalized(player.team) == normalized(query.team))
         and (not query.name or normalized(query.name) in normalized(player.name))
@@ -37,7 +37,7 @@ class RankNextRoundService(RankNextRound):
         self.forecasts = forecasts
         self.engine = engine or ScoreEngine()
 
-    def execute(self, query: RoundQuery) -> RoundPoints:
+    def execute(self, query: PlayerQuery) -> RoundPoints:
         current = self.forecasts.next_round()
         ranked = sorted(
             (points(self.engine, player) for player in current.players if matches(player, query)),

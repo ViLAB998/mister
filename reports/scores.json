@@ -1,5 +1,5 @@
 {
-  "round": 16,
+  "round": 17,
   "players": 604,
   "rules": {
     "base_vote": 6,
@@ -9,10 +9,10 @@
     "red_card": -1,
     "goal_conceded": -1
   },
-  "mean_exp_points": 3.07,
-  "mean_exp_points_likely_starters": 5.569,
-  "max_exp_points": 7.219,
-  "mean_exp_goals_conceded": 1.339,
+  "mean_exp_points": 2.881,
+  "mean_exp_points_likely_starters": 5.431,
+  "max_exp_points": 7.487,
+  "mean_exp_goals_conceded": 1.221,
   "roles": {
     "P": 37,
     "D": 190,

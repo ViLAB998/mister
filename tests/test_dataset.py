@@ -8,6 +8,7 @@ from mister.dataset import (
     download_next_round,
     download_season,
     next_round,
+    not_played,
     rounds_to_download,
     season_code,
     season_dir,
@@ -152,6 +153,19 @@ def test_download_next_round_saves_the_pending_fixtures(tmp_path):
     assert [fixture["id"] for fixture in saved["fixtures"]] == ["16-0", "16-1", "16-2"]
     assert client.listed == [(date(2026, 7, 1), date(2027, 6, 30))]
     assert client.requests_made == 4
+    season = json.loads((tmp_path / "fixtures" / "season.json").read_text(encoding="utf-8"))
+    assert season["season"] == 2026
+    assert [fixture["id"] for fixture in season["fixtures"]] == ["16-0", "16-1", "16-2"]
+
+
+def test_the_season_file_keeps_every_fixture_not_played():
+    fixtures = [
+        *fixtures_for([1], pending_round=1),
+        {"id": "2-0", "matchRound": "2", "matchStatus": "SCHEDULED"},
+        {"id": "x", "matchRound": "Final", "matchStatus": "SCHEDULED"},
+    ]
+
+    assert [fixture["id"] for fixture in not_played(fixtures)] == ["1-late", "2-0"]
 
 
 def test_download_next_round_at_the_end_of_the_season(tmp_path):
@@ -159,3 +173,4 @@ def test_download_next_round_at_the_end_of_the_season(tmp_path):
 
     assert download_next_round(FakeClient(fixtures_for([37, 38])), 2025, dest) is None
     assert not dest.exists()
+    assert not dest.with_name("season.json").exists()

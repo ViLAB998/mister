@@ -64,16 +64,16 @@ uv run python -m mister.dataset goal-api --season 2021 --season 2022 --season 20
 
 The whole history takes about 1,900 requests, more than the free daily quota. Each run stops before using more than `--max-requests` requests (900 by default) and the next run continues from where it stopped, so running the same command on three consecutive days downloads everything.
 
-### Fixtures of the next round
+### Fixtures of the next round and of the rest of the season
 
-The predictions need the fixtures of the next round, which the other commands do not download:
+The predictions need the fixtures of the next round, and the projection those of the rest of the season, which the other commands do not download:
 
 ```bash
 uv run python -m mister.dataset fixtures
 uv run dvc add data/raw/fixtures
 ```
 
-It uses about 15 requests: the season calendar and the details of the matches still to play. Run it again after every round, then `uv run dvc repro` updates the predictions.
+It uses about 15 requests: the season calendar and the details of the matches of the next round. It writes `next_round.json` and `season.json`, every fixture not played yet, taken from the calendar with no further request. Run it again after every round, then `uv run dvc repro` updates the predictions.
 
 ### After a new download
 
@@ -108,7 +108,8 @@ DVC runs only the stages whose code or input data changed since the last run, an
 | `train` | `features`, `reports/evaluation.json`, `params.yaml` (`lightgbm`, `registry`) | the chosen model of each target trained on every match played, in `models/`; registered in MLflow as `mister-<target>` with `champion` and `challenger` aliases; `reports/train.json` |
 | `predict` | fixtures of the next round, `matches`, `appearances`, `team_elo`, `team_ratings`, champion models | `predictions.parquet` in `data/processed/` (one row per roster player: chance of playing, expected goals and assists, chance of a yellow and a red card), `reports/predictions.json` |
 | `score` | `predictions.parquet`, `roles.parquet`, `params.yaml` (`scoring`) | `scores.parquet` in `data/processed/` (role, expected goals conceded per team, expected fantasy points for the role; players without a role are scored as outfield players), `reports/scores.json` |
-| `publish` | `scores.parquet`, `reports/train.json`, `DATABASE_URL` | a new prediction run in PostgreSQL (teams, players, predictions, models in use); `reports/publish.json` with the run id |
+| `project` | fixtures of the rest of the season, the same inputs as `predict`, `roles.parquet`, `params.yaml` (`scoring`) | `projection.parquet` in `data/processed/` (one row per roster player: remaining matches, expected appearances, goals, assists, cards, goals conceded per appearance and fantasy points over the rest of the season), `reports/projection.json` |
+| `publish` | `scores.parquet`, `projection.parquet`, `reports/train.json`, `DATABASE_URL` | a new prediction run in PostgreSQL (teams, players, predictions, projection, models in use); `reports/publish.json` with the run id |
 
 `reports/cleaning.json` counts what the cleaning changed or flagged (duplicate matches, repeated goals, dropped substitutions, score mismatches); `reports/elo.json` holds the Brier score of the Elo forecasts against a constant forecast. Compare the metrics with the last committed version with:
 
@@ -151,6 +152,10 @@ The API reads the latest prediction run and its models from PostgreSQL when `DAT
 | `GET /predictions` | every roster player of the next round with his role, ranked by expected points; filters `team`, `player` (part of the name, case and accents ignored), `role` (`P`, `D`, `C`, `A`) and `limit` |
 | `GET /predictions/{player_key}` | one player, or 404 |
 | `POST /lineup` | the best eleven of a roster for the next round: body with `players` (player keys), and optionally `roles` (roles to use instead of ours), `formations` (allowed, default 3-4-3, 3-5-2, 4-3-3, 4-4-2, 4-5-1, 5-3-2, 5-4-1), `locked`, `excluded`, `max_per_team`; answers the formation, the starters and the bench ordered by role and expected points, or 422 with the players that prevent it |
+| `GET /projections` | every roster player with his expected appearances, goals, assists, cards and fantasy points over the rest of the season, ranked by expected points; same filters as `/predictions` |
+| `GET /auction/prices` | the fair price of every player with a role from his expected points over the rest of the season, with a bargain price (`low`) and the most worth paying (`high`); league settings `teams`, `credits`, `goalkeepers`, `defenders`, `midfielders`, `forwards` (default 10 teams, 500 credits, 3/8/8/6), `budget_goalkeepers`, `budget_defenders`, `budget_midfielders`, `budget_forwards` (percent of the credits for each role, default 8/17/30/45, adding up to 100) and the filters of `/predictions` |
+| `POST /auction/advice` | a target team for the auction: body with `league`, `credits_left` (default the credits of the league), `owned` (players kept, e.g. at the January auction), `taken` (players of other teams), `alternatives` (default 3); answers the players to buy, ordered by role, each with its price range and alternatives of the same role, or 422 with the players that prevent it |
+| `GET /auction/similar/{player_key}` | players of the same role with a similar profile per match and a lower fair price, with their similarity; same league settings, `limit` (default 5) |
 | `GET /models` | the champion model of each target, with version, walk-forward skill and training rows |
 
 When the pipeline outputs are missing, the prediction and model endpoints answer 503.

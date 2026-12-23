@@ -1,3 +1,5 @@
 /features.parquet
 /predictions.parquet
 /scores.parquet
+/roles.parquet
+/projection.parquet
