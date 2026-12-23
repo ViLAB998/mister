@@ -3,6 +3,7 @@ import os
 from fastapi import FastAPI
 
 from mister.adapters.inbound.api import create_app
+from mister.adapters.inbound.mcp_server import create_mcp
 from mister.adapters.outbound.parquet_forecasts import ParquetForecastRepository
 from mister.adapters.outbound.parquet_projection import ParquetProjectionRepository
 from mister.adapters.outbound.postgres import (
@@ -13,6 +14,7 @@ from mister.adapters.outbound.postgres import (
 )
 from mister.adapters.outbound.pulp_solver import PulpAuctionSolver, PulpLineupSolver
 from mister.adapters.outbound.train_report import TrainReportCatalog
+from mister.application.ports.inbound import UseCases
 from mister.application.ports.outbound import (
     ForecastRepository,
     ModelCatalog,
@@ -33,10 +35,10 @@ from mister.application.use_cases.projections import RankSeasonService
 from mister.config import PROCESSED_DATA_DIR, REPORTS_DIR
 
 
-def build_app(
+def use_cases(
     forecasts: ForecastRepository, models: ModelCatalog, projections: ProjectionRepository
-) -> FastAPI:
-    return create_app(
+) -> UseCases:
+    return UseCases(
         rank_next_round=RankNextRoundService(forecasts),
         get_player_forecast=GetPlayerForecastService(forecasts),
         list_champion_models=ListChampionModelsService(models),
@@ -46,6 +48,13 @@ def build_app(
         advise_auction=AdviseAuctionService(projections, PulpAuctionSolver()),
         find_similar_players=FindSimilarPlayersService(projections),
     )
+
+
+def build_app(
+    forecasts: ForecastRepository, models: ModelCatalog, projections: ProjectionRepository
+) -> FastAPI:
+    wired = use_cases(forecasts, models, projections)
+    return create_app(wired, create_mcp(wired))
 
 
 def create() -> FastAPI:

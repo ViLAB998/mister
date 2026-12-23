@@ -2,6 +2,39 @@
 
 Each entry records a decision, why it was taken and what it changes. Newest first.
 
+## 2026-12-23 · Clean sheet bonus and target team valued by its best eleven
+ 
+**Context.** The check of the MCP server on the data of round 17 showed two gaps. Goalkeepers only lost points for the goals conceded, while most leagues also give a bonus when they keep a clean sheet. And the target team bought the three best goalkeepers at 21 credits each, though only one plays each round: the auction maximised the points of all 25 players as if all of them played.
+ 
+**Decision.**
+ 
+- A `clean_sheet` rule (default +1, `params.yaml`): a goalkeeper who plays and concedes no goal gets the bonus. With the goals conceded as a Poisson count, the chance of a clean sheet is `exp(-expected goals conceded)`, so the expected bonus of a match is chance of playing × that chance × bonus.
+- Season totals become their own type, `SeasonTotals`, with the expected clean sheets summed match by match, and the ScoreEngine gives the season points from them (`season_points`). Before, the season totals reused the match forecast, with appearances in place of a probability.
+- The target team is valued as a fantasy manager uses it: the points of the best eleven in an allowed formation, plus a share of the points of the bench (`bench_weight`, default 0.15, for the rounds a starter misses). The integer program gets one more binary variable per player, starter, at most when bought, and the formation constraints of the lineup. Players kept at the January auction are forced in at no cost.
+- The advice returns the formation, the starters and the points of the bench, and marks each purchase as starter or not.
+ 
+**Alternatives considered.** Capping the goalkeepers bought at a high price: a rule for one role, while the bench problem touches every role.
+ 
+**Consequences.** The target team spends on one goalkeeper and buys two cheap ones, and moves credits from the bench to the eleven. The integer program has about 900 binary variables on the real market and solves in about 0.2 seconds. The `projections` table has a new column: the development database needs `drop table mister.projections` before the next `publish`.
+
+## 2026-12-23 · MCP server mounted in the API
+ 
+**Context.** Mister must be usable by an AI assistant, which asks in plain language for a lineup or auction advice and needs tools it can call. The use cases already exist behind inbound ports; the question is how to expose them.
+ 
+**Decision.**
+ 
+- An MCP server built with the official Python SDK (`mcp` 2.x, `MCPServer`), in a new inbound adapter, `mcp_server.py`, next to the REST API. One tool per use case, each with a description written for the model and a read-only annotation; the arguments and results reuse the Pydantic schemas of the API, so the two adapters validate in the same way.
+- The server is mounted in the FastAPI app at `/mcp` with the Streamable HTTP transport, and the app's lifespan runs its session manager: one process and one port serve REST and MCP.
+- The composition root builds the use cases once, in a `UseCases` bundle, and gives the same bundle to the API and to the MCP server.
+- Application errors become tool errors with a readable message and the player keys involved; data not yet available is a tool error too, instead of a crash.
+- Tests call every tool through an in-process MCP client and check the HTTP endpoint with an `initialize` request.
+ 
+**Alternatives considered.** A library that turns the FastAPI endpoints into tools automatically: quicker, but the tools would inherit names and descriptions written for HTTP, not for a model. A separate MCP process over stdio: one more thing to run and deploy, with the same use cases.
+ 
+**Consequences.**
+ 
+- The tools are read-only: nothing an assistant does changes the data.
+
 ## 2026-12-23 · Auction prices, target team and cheaper similar players
  
 **Context.** Fantasy leagues buy players at an auction at the start of the season and again in January. Mister must say what each player is worth, which team to aim for with the credits available, what to bid, and which cheaper players look alike. The decision of 7 December rules out prices from outside sources: the value comes from our expected points.

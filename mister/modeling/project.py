@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 from loguru import logger
+import numpy as np
 import pandas as pd
 import typer
 
@@ -48,6 +49,7 @@ TOTALS = {
     "p_yellow_card": "exp_yellow_cards",
     "p_sent_off": "exp_red_cards",
     "conceded_when_played": "exp_goals_conceded",
+    "clean_sheet_when_played": "exp_clean_sheets",
     "exp_points": "exp_points",
 }
 PROJECTION_COLUMNS = [
@@ -112,7 +114,10 @@ def season_rows(table: pd.DataFrame, games: pd.DataFrame) -> pd.DataFrame:
 
 
 def totals(scores: pd.DataFrame, from_round: int) -> pd.DataFrame:
-    scores = scores.assign(conceded_when_played=scores["p_played"] * scores["exp_goals_conceded"])
+    scores = scores.assign(
+        conceded_when_played=scores["p_played"] * scores["exp_goals_conceded"],
+        clean_sheet_when_played=scores["p_played"] * np.exp(-scores["exp_goals_conceded"]),
+    )
     projection = (
         scores.groupby("player_key")
         .agg(

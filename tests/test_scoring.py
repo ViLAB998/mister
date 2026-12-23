@@ -1,6 +1,8 @@
+import math
+
 import pytest
 
-from mister.domain.scoring import Forecast, Role, ScoreEngine, ScoringRules
+from mister.domain.scoring import Forecast, Role, ScoreEngine, ScoringRules, SeasonTotals
 
 STRIKER = Forecast(
     p_played=0.9,
@@ -22,7 +24,9 @@ def test_goals_conceded_count_only_for_goalkeepers():
     engine = ScoreEngine()
     outfield = engine.expected_points(STRIKER, Role.DEFENDER)
 
-    assert engine.expected_points(STRIKER, Role.GOALKEEPER) == pytest.approx(outfield - 0.9 * 1.2)
+    assert engine.expected_points(STRIKER, Role.GOALKEEPER) == pytest.approx(
+        outfield - 0.9 * 1.2 + 0.9 * math.exp(-1.2)
+    )
     assert engine.expected_points(STRIKER, Role.MIDFIELDER) == pytest.approx(outfield)
 
 
@@ -49,3 +53,30 @@ def test_league_rules():
 def test_roles_use_the_letters_of_the_official_list():
     assert [role.value for role in Role] == ["P", "D", "C", "A"]
     assert Role("P") is Role.GOALKEEPER
+
+
+def test_the_clean_sheet_bonus_is_a_league_rule():
+    without = ScoreEngine(ScoringRules(clean_sheet=0.0))
+    keeper = ScoreEngine().expected_points(STRIKER, Role.GOALKEEPER)
+
+    assert keeper - without.expected_points(STRIKER, Role.GOALKEEPER) == pytest.approx(
+        0.9 * math.exp(-1.2)
+    )
+
+
+def test_season_points_add_up_the_season_totals():
+    totals = SeasonTotals(
+        exp_appearances=20.0,
+        exp_goals=0.0,
+        exp_assists=0.5,
+        exp_yellow_cards=1.0,
+        exp_red_cards=0.1,
+        exp_goals_conceded=1.1,
+        exp_clean_sheets=6.0,
+    )
+    engine = ScoreEngine()
+
+    assert engine.season_points(totals, Role.GOALKEEPER) == pytest.approx(
+        120 + 0.5 - 0.5 - 0.1 - 22 + 6
+    )
+    assert engine.season_points(totals, Role.DEFENDER) == pytest.approx(120 + 0.5 - 0.5 - 0.1)

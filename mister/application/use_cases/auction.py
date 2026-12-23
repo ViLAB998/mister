@@ -15,7 +15,7 @@ from mister.application.ports.outbound import AuctionSolver, ProjectionRepositor
 from mister.application.use_cases.predictions import matches
 from mister.domain.auction import League, Valuation, similar, valuations
 from mister.domain.forecasts import SeasonProjection
-from mister.domain.lineup import Candidate, by_role
+from mister.domain.lineup import Candidate, by_role, formations
 from mister.domain.scoring import Role, ScoreEngine
 
 
@@ -85,20 +85,32 @@ class AdviseAuctionService(ValuedMarket, AdviseAuction):
 
         excluded = {*query.owned, *query.taken}
         market = [v for v in values if v.player.player_key not in excluded]
-        keys = self.solver.solve(
+        squad = [*owned, *market]
+        prices = {v.player.player_key: round(v.price) for v in market}
+        prices.update({v.player.player_key: 0 for v in owned})
+        solution = self.solver.solve(
             [
                 Candidate(v.player.player_key, v.player.role, v.player.team, v.exp_points)
-                for v in market
+                for v in squad
             ],
-            {v.player.player_key: round(v.price) for v in market},
-            slots,
+            prices,
+            league.quotas(),
             credits,
+            {v.player.player_key for v in owned},
+            formations(None),
+            league.bench_weight,
         )
-        if keys is None:
+        if solution is None:
             raise InvalidAuctionError("The market cannot fill the open places with these credits")
-        bought = [valued[key] for key in keys]
+        formation, keys, starters = solution
+        bought = [valued[key] for key in keys if key not in excluded]
+        chosen, lineup = set(keys), set(starters)
         purchases = [
-            Purchase(priced(v), self.alternatives(v, market, set(keys), query.alternatives))
+            Purchase(
+                priced(v),
+                self.alternatives(v, market, chosen, query.alternatives),
+                v.player.player_key in lineup,
+            )
             for v in self.ordered(bought)
         ]
         return AuctionAdvice(
@@ -106,7 +118,12 @@ class AdviseAuctionService(ValuedMarket, AdviseAuction):
             from_round=season.from_round,
             credits_left=credits,
             spent=sum(purchase.player.price for purchase in purchases),
-            exp_points=sum(v.exp_points for v in [*owned, *bought]),
+            formation=str(formation),
+            starters=[
+                v.player.player_key for v in self.ordered([valued[key] for key in starters])
+            ],
+            exp_points=sum(valued[key].exp_points for key in starters),
+            bench_points=sum(valued[key].exp_points for key in keys if key not in lineup),
             owned=[priced(v) for v in self.ordered(owned)],
             buy=purchases,
         )

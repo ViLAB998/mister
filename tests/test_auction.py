@@ -13,7 +13,7 @@ from mister.application.use_cases.auction import (
     GetAuctionPricesService,
 )
 from mister.domain.auction import League, points_spread, replacement_levels, similar, valuations
-from mister.domain.lineup import Candidate
+from mister.domain.lineup import Candidate, Formation, formations
 from mister.domain.scoring import Role, ScoreEngine, ScoringRules
 
 SMALL = League(teams=2, credits=100)
@@ -97,39 +97,81 @@ def test_similar_players_share_the_role_and_cost_less():
     assert all(0 < score <= 1 for score in scores)
 
 
-def exhaustive(candidates, prices, slots, budget):
+def lineup_value(team, allowed, bench_weight):
     best = None
-    size = sum(slots.values())
-    for team in combinations(candidates, size):
-        counts = {role: sum(c.role is role for c in team) for role in slots}
-        if counts != slots or sum(prices[c.key] for c in team) > budget:
-            continue
-        total = sum(c.exp_points for c in team)
+    for formation in allowed:
+        starters = []
+        for role, count in formation.slots().items():
+            ranked = sorted((c for c in team if c.role is role), key=lambda c: -c.exp_points)
+            starters += ranked[:count]
+        value = sum(c.exp_points for c in starters)
+        bench = sum(c.exp_points for c in team) - value
+        total = value + bench_weight * bench
         best = total if best is None or total > best else best
     return best
 
 
-@pytest.mark.parametrize("seed", range(4))
+def exhaustive(candidates, prices, quotas, budget, owned, allowed, bench_weight):
+    best = None
+    for team in combinations(candidates, sum(quotas.values())):
+        keys = {c.key for c in team}
+        counts = {role: sum(c.role is role for c in team) for role in quotas}
+        if counts != quotas or not owned <= keys or sum(prices[c.key] for c in team) > budget:
+            continue
+        value = lineup_value(team, allowed, bench_weight)
+        best = value if best is None or value > best else best
+    return best
+
+
+QUOTAS = {Role.GOALKEEPER: 2, Role.DEFENDER: 5, Role.MIDFIELDER: 5, Role.FORWARD: 3}
+ROSTER = [Role.GOALKEEPER] * 3 + [Role.DEFENDER] * 6 + [Role.MIDFIELDER] * 6 + [Role.FORWARD] * 4
+
+
+@pytest.mark.parametrize("seed", range(3))
 def test_the_solver_finds_the_best_roster_within_the_budget(seed):
     rng = random.Random(seed)
-    roles = [Role.GOALKEEPER] * 3 + [rng.choice(list(Role)[1:]) for _ in range(11)]
     candidates = [
         Candidate(f"c{i}", role, "T", round(rng.uniform(10, 120), 2))
-        for i, role in enumerate(roles)
+        for i, role in enumerate(ROSTER)
     ]
     prices = {c.key: round(1 + c.exp_points * rng.uniform(0.1, 0.4), 1) for c in candidates}
-    slots = {Role.GOALKEEPER: 1, Role.DEFENDER: 2, Role.MIDFIELDER: 2, Role.FORWARD: 1}
-    budget = 60.0
+    allowed = formations(None)
+    owned = {"c0"}
 
-    expected = exhaustive(candidates, prices, slots, budget)
-    keys = PulpAuctionSolver().solve(candidates, prices, slots, budget)
+    expected = exhaustive(candidates, prices, QUOTAS, 400.0, owned, allowed, 0.15)
+    formation, bought, starters = PulpAuctionSolver().solve(
+        candidates, prices, QUOTAS, 400.0, owned, allowed, 0.15
+    )
 
-    if expected is None:
-        assert keys is None
-        return
-    chosen = [c for c in candidates if c.key in keys]
-    assert sum(prices[c.key] for c in chosen) <= budget
-    assert sum(c.exp_points for c in chosen) == pytest.approx(expected)
+    chosen = [c for c in candidates if c.key in bought]
+    assert "c0" in bought
+    assert sum(prices[c.key] for c in chosen) <= 400.0
+    assert set(starters) <= set(bought)
+    lineup = [c for c in candidates if c.key in starters]
+    assert {role: sum(c.role is role for c in lineup) for role in Role} == formation.slots()
+    assert lineup_value(chosen, allowed, 0.15) == pytest.approx(expected)
+
+
+def test_the_bench_counts_little_so_one_goalkeeper_gets_the_money():
+    keepers = [Candidate(f"p{i}", Role.GOALKEEPER, "T", 100.0 - i) for i in range(3)]
+    spare = [Candidate(f"q{i}", Role.GOALKEEPER, "T", 10.0) for i in range(2)]
+    stars = [Candidate(f"s{i}", Role.FORWARD, "T", 90.0) for i in range(3)]
+    outfield = [
+        Candidate(f"{role.value}{i}", role, "T", 50.0)
+        for role, count in ((Role.DEFENDER, 5), (Role.MIDFIELDER, 5), (Role.FORWARD, 3))
+        for i in range(count)
+    ]
+    candidates = [*keepers, *spare, *stars, *outfield]
+    prices = {c.key: 20.0 if c.key[0] in "ps" else 1.0 for c in candidates}
+    quotas = {Role.GOALKEEPER: 3, Role.DEFENDER: 5, Role.MIDFIELDER: 5, Role.FORWARD: 3}
+
+    _, bought, starters = PulpAuctionSolver().solve(
+        candidates, prices, quotas, 100.0, set(), formations(None), 0.15
+    )
+
+    assert sorted(key for key in bought if key[0] in "pq") == ["p0", "q0", "q1"]
+    assert {"s0", "s1", "s2"} <= set(bought)
+    assert "p0" in starters
 
 
 def advise(**changes):
@@ -154,7 +196,13 @@ def test_a_target_team_fills_the_roster_within_the_credits():
     assert {role: roles.count(role) for role in Role} == SMALL.quotas()
     assert roles == sorted(roles, key=list(Role).index)
     assert advice.spent <= advice.credits_left == SMALL.credits
-    assert advice.exp_points == pytest.approx(sum(p.player.exp_points for p in advice.buy))
+    points = {p.player.player.player_key: p.player.exp_points for p in advice.buy}
+    assert len(advice.starters) == 11
+    assert advice.exp_points == pytest.approx(sum(points[key] for key in advice.starters))
+    assert advice.bench_points == pytest.approx(sum(points.values()) - advice.exp_points)
+    assert sum(p.starter for p in advice.buy) == 11
+    starters = [p.player.player.role for p in advice.buy if p.starter]
+    assert {r: starters.count(r) for r in Role} == Formation.parse(advice.formation).slots()
     bought = {purchase.player.player.player_key for purchase in advice.buy}
     for purchase in advice.buy:
         assert len(purchase.alternatives) <= 3

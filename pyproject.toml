@@ -33,6 +33,7 @@ dependencies = [
     "sqlalchemy>=2.1.10",
     "psycopg[binary]>=3.3.10",
     "pulp[highs]>=4.4.0",
+    "mcp>=2.4.1",
 ]
 
 [dependency-groups]

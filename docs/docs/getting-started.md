@@ -108,7 +108,7 @@ DVC runs only the stages whose code or input data changed since the last run, an
 | `train` | `features`, `reports/evaluation.json`, `params.yaml` (`lightgbm`, `registry`) | the chosen model of each target trained on every match played, in `models/`; registered in MLflow as `mister-<target>` with `champion` and `challenger` aliases; `reports/train.json` |
 | `predict` | fixtures of the next round, `matches`, `appearances`, `team_elo`, `team_ratings`, champion models | `predictions.parquet` in `data/processed/` (one row per roster player: chance of playing, expected goals and assists, chance of a yellow and a red card), `reports/predictions.json` |
 | `score` | `predictions.parquet`, `roles.parquet`, `params.yaml` (`scoring`) | `scores.parquet` in `data/processed/` (role, expected goals conceded per team, expected fantasy points for the role; players without a role are scored as outfield players), `reports/scores.json` |
-| `project` | fixtures of the rest of the season, the same inputs as `predict`, `roles.parquet`, `params.yaml` (`scoring`) | `projection.parquet` in `data/processed/` (one row per roster player: remaining matches, expected appearances, goals, assists, cards, goals conceded per appearance and fantasy points over the rest of the season), `reports/projection.json` |
+| `project` | fixtures of the rest of the season, the same inputs as `predict`, `roles.parquet`, `params.yaml` (`scoring`) | `projection.parquet` in `data/processed/` (one row per roster player: remaining matches, expected appearances, goals, assists, cards, goals conceded per appearance, clean sheets and fantasy points over the rest of the season), `reports/projection.json` |
 | `publish` | `scores.parquet`, `projection.parquet`, `reports/train.json`, `DATABASE_URL` | a new prediction run in PostgreSQL (teams, players, predictions, projection, models in use); `reports/publish.json` with the run id |
 
 `reports/cleaning.json` counts what the cleaning changed or flagged (duplicate matches, repeated goals, dropped substitutions, score mismatches); `reports/elo.json` holds the Brier score of the Elo forecasts against a constant forecast. Compare the metrics with the last committed version with:
@@ -153,12 +153,45 @@ The API reads the latest prediction run and its models from PostgreSQL when `DAT
 | `GET /predictions/{player_key}` | one player, or 404 |
 | `POST /lineup` | the best eleven of a roster for the next round: body with `players` (player keys), and optionally `roles` (roles to use instead of ours), `formations` (allowed, default 3-4-3, 3-5-2, 4-3-3, 4-4-2, 4-5-1, 5-3-2, 5-4-1), `locked`, `excluded`, `max_per_team`; answers the formation, the starters and the bench ordered by role and expected points, or 422 with the players that prevent it |
 | `GET /projections` | every roster player with his expected appearances, goals, assists, cards and fantasy points over the rest of the season, ranked by expected points; same filters as `/predictions` |
-| `GET /auction/prices` | the fair price of every player with a role from his expected points over the rest of the season, with a bargain price (`low`) and the most worth paying (`high`); league settings `teams`, `credits`, `goalkeepers`, `defenders`, `midfielders`, `forwards` (default 10 teams, 500 credits, 3/8/8/6), `budget_goalkeepers`, `budget_defenders`, `budget_midfielders`, `budget_forwards` (percent of the credits for each role, default 8/17/30/45, adding up to 100) and the filters of `/predictions` |
-| `POST /auction/advice` | a target team for the auction: body with `league`, `credits_left` (default the credits of the league), `owned` (players kept, e.g. at the January auction), `taken` (players of other teams), `alternatives` (default 3); answers the players to buy, ordered by role, each with its price range and alternatives of the same role, or 422 with the players that prevent it |
+| `GET /auction/prices` | the fair price of every player with a role from his expected points over the rest of the season, with a bargain price (`low`) and the most worth paying (`high`); league settings `teams`, `credits`, `goalkeepers`, `defenders`, `midfielders`, `forwards` (default 10 teams, 500 credits, 3/8/8/6), `budget_goalkeepers`, `budget_defenders`, `budget_midfielders`, `budget_forwards` (percent of the credits for each role, default 8/17/30/45, adding up to 100), `bench_weight` (share of the points of a bench player that counts in the target team, default 0.15) and the filters of `/predictions` |
+| `POST /auction/advice` | a target team for the auction: body with `league`, `credits_left` (default the credits of the league), `owned` (players kept, e.g. at the January auction), `taken` (players of other teams), `alternatives` (default 3); answers the formation and the starting eleven of the target team, its expected points and those of the bench, and the players to buy, ordered by role, each with its price range, alternatives of the same role and whether he starts, or 422 with the players that prevent it |
 | `GET /auction/similar/{player_key}` | players of the same role with a similar profile per match and a lower fair price, with their similarity; same league settings, `limit` (default 5) |
 | `GET /models` | the champion model of each target, with version, walk-forward skill and training rows |
 
 When the pipeline outputs are missing, the prediction and model endpoints answer 503.
+
+## Use the MCP server
+
+The same service exposes an MCP server at http://127.0.0.1:8000/mcp (Streamable HTTP), with one read-only tool per use case: `next_round_predictions`, `player_forecast`, `season_projections`, `best_lineup`, `auction_prices`, `auction_advice`, `similar_players`, `champion_models`. The tools that need players take player keys, found with `next_round_predictions` or `season_projections` filtered by part of the name. Errors come back as tool errors naming the players involved.
+
+Check it with the MCP Inspector (Node.js needed), with the API running:
+
+```bash
+npx @modelcontextprotocol/inspector
+```
+
+In the Inspector choose the Streamable HTTP transport, URL `http://127.0.0.1:8000/mcp`, then Connect, List Tools and run a tool.
+
+Use it from Claude Code:
+
+```bash
+claude mcp add --transport http mister http://127.0.0.1:8000/mcp
+```
+
+Use it from Claude Desktop, through the `mcp-remote` bridge, by adding to `claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "mister": {
+      "command": "npx",
+      "args": ["mcp-remote", "http://127.0.0.1:8000/mcp"]
+    }
+  }
+}
+```
+
+The server accepts requests for `localhost` and `127.0.0.1` only; a public deployment has to list its host name.
 
 ## Run the checks
 

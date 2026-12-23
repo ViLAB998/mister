@@ -37,6 +37,9 @@ class AuctionSolver(ABC):
         self,
         candidates: list[Candidate],
         prices: dict[str, float],
-        slots: dict[Role, int],
+        quotas: dict[Role, int],
         budget: float,
-    ) -> list[str] | None: ...
+        owned: set[str],
+        formations: list[Formation],
+        bench_weight: float,
+    ) -> tuple[Formation, list[str], list[str]] | None: ...

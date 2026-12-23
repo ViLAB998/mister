@@ -1,4 +1,5 @@
 import json
+import math
 
 import pandas as pd
 import pytest
@@ -58,7 +59,9 @@ def test_goalkeepers_lose_points_for_the_goals_conceded():
 
     outfield = 0.1 * 6 + 0.1 - 0.025 - 0.002
     assert scores.loc["a2", "role"] == "P"
-    assert scores.loc["a2", "exp_points"] == pytest.approx(outfield - 0.1 * 0.6)
+    assert scores.loc["a2", "exp_points"] == pytest.approx(
+        outfield - 0.1 * 0.6 + 0.1 * math.exp(-0.6)
+    )
     assert scores.loc["b2", "role"] is None
     assert scores.loc["b2", "exp_points"] == pytest.approx(outfield)
 
