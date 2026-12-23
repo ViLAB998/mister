@@ -19,8 +19,20 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import insert as upsert
 
 from mister.application.errors import DataUnavailableError
-from mister.application.ports.outbound import ForecastRepository, ModelCatalog
-from mister.domain.forecasts import ModelInfo, PlayerForecast, RoundForecast
+from mister.application.ports.outbound import (
+    ForecastRepository,
+    ModelCatalog,
+    ProjectionRepository,
+)
+from mister.domain.forecasts import (
+    SEASON_TOTALS,
+    ModelInfo,
+    PlayerForecast,
+    PlayerProjection,
+    RoundForecast,
+    SeasonProjection,
+    season_totals,
+)
 from mister.domain.scoring import Forecast, Role
 
 SCHEMA = "mister"
@@ -73,6 +85,17 @@ predictions = Table(
     *(Column(name, Float, nullable=False) for name in FORECAST_COLUMNS),
 )
 
+projections = Table(
+    "projections",
+    metadata,
+    Column("run_id", Integer, ForeignKey("prediction_runs.run_id"), primary_key=True),
+    Column("player_key", String, ForeignKey("players.player_key"), primary_key=True),
+    Column("team_id", String, ForeignKey("teams.team_id"), nullable=False),
+    Column("role", String(1)),
+    Column("matches", Integer, nullable=False),
+    *(Column(name, Float, nullable=False) for name in SEASON_TOTALS),
+)
+
 run_models = Table(
     "run_models",
     metadata,
@@ -100,7 +123,7 @@ def create_tables(engine: Engine, schema: str = SCHEMA) -> None:
     metadata.create_all(engine)
 
 
-def publish(engine: Engine, scores: pd.DataFrame, report: dict) -> int:
+def publish(engine: Engine, scores: pd.DataFrame, report: dict, projection: pd.DataFrame) -> int:
     team_rows = {
         **dict(zip(scores["team_id"], scores["team"], strict=True)),
         **dict(zip(scores["opponent_id"], scores["opponent"], strict=True)),
@@ -146,6 +169,14 @@ def publish(engine: Engine, scores: pd.DataFrame, report: dict) -> int:
         connection.execute(
             insert(predictions),
             [{"run_id": run_id, **row} for row in rows.to_dict("records")],
+        )
+        season = projection[["player_key", "team_id", "role", "matches", *SEASON_TOTALS]]
+        season = season.assign(
+            role=season["role"].astype(object).where(season["role"].notna(), None)
+        )
+        connection.execute(
+            insert(projections),
+            [{"run_id": run_id, **row} for row in season.to_dict("records")],
         )
         connection.execute(
             insert(run_models),
@@ -209,6 +240,40 @@ class PostgresForecastRepository(ForecastRepository):
                     home=row.home,
                     forecast=Forecast(**{name: getattr(row, name) for name in FORECAST_COLUMNS}),
                     role=Role(row.role) if row.role else None,
+                )
+                for row in rows
+            ],
+        )
+
+
+class PostgresProjectionRepository(ProjectionRepository):
+    def __init__(self, engine: Engine):
+        self.engine = engine
+
+    def season(self) -> SeasonProjection:
+        with self.engine.connect() as connection:
+            run = latest_run(connection)
+            rows = connection.execute(
+                select(
+                    projections,
+                    players.c.name.label("player_name"),
+                    teams.c.name.label("team_name"),
+                )
+                .join(players, players.c.player_key == projections.c.player_key)
+                .join(teams, teams.c.team_id == projections.c.team_id)
+                .where(projections.c.run_id == run["run_id"])
+            ).all()
+        return SeasonProjection(
+            season=run["season"],
+            from_round=run["round"],
+            players=[
+                PlayerProjection(
+                    player_key=row.player_key,
+                    name=row.player_name,
+                    team=row.team_name,
+                    role=Role(row.role) if row.role else None,
+                    matches=row.matches,
+                    totals=season_totals(row._mapping),
                 )
                 for row in rows
             ],

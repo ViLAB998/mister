@@ -168,12 +168,41 @@ stages:
     metrics:
       - reports/scores.json:
           cache: false
+
+  project:
+    cmd: python -m mister.modeling.project
+    deps:
+      - mister/modeling/project.py
+      - mister/modeling/predict.py
+      - mister/modeling/score.py
+      - mister/snapshot.py
+      - mister/features.py
+      - mister/domain/scoring.py
+      - data/raw/fixtures
+      - data/interim/matches.parquet
+      - data/interim/appearances.parquet
+      - data/interim/team_elo.parquet
+      - data/interim/team_ratings.parquet
+      - data/processed/roles.parquet
+      - reports/train.json
+    params:
+      - snapshots
+      - elo.home_advantage
+      - scoring
+    outs:
+      - data/processed/projection.parquet
+    metrics:
+      - reports/projection.json:
+          cache: false
+
   publish:
     cmd: python -m mister.publish
     deps:
       - mister/publish.py
       - mister/adapters/outbound/postgres.py
+      - mister/domain/forecasts.py
       - data/processed/scores.parquet
+      - data/processed/projection.parquet
       - reports/train.json
     metrics:
       - reports/publish.json:

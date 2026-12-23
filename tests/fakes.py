@@ -1,8 +1,18 @@
 from datetime import UTC, datetime
 
 from mister.application.errors import DataUnavailableError
-from mister.application.ports.outbound import ForecastRepository, ModelCatalog
-from mister.domain.forecasts import ModelInfo, PlayerForecast, RoundForecast
+from mister.application.ports.outbound import (
+    ForecastRepository,
+    ModelCatalog,
+    ProjectionRepository,
+)
+from mister.domain.forecasts import (
+    ModelInfo,
+    PlayerForecast,
+    PlayerProjection,
+    RoundForecast,
+    SeasonProjection,
+)
 from mister.domain.scoring import Forecast, Role
 
 KICKOFF = datetime(2026, 12, 21, 19, 45, tzinfo=UTC)
@@ -87,3 +97,74 @@ class FakeModels(ModelCatalog):
         if self.models is None:
             raise DataUnavailableError("No models yet")
         return self.models
+
+
+def projected(key, name, team, role, appearances, goals, conceded=0.0):
+    return PlayerProjection(
+        player_key=key,
+        name=name,
+        team=team,
+        role=role,
+        matches=20,
+        totals=Forecast(
+            p_played=appearances,
+            exp_goals=goals,
+            exp_assists=2.0,
+            p_yellow_card=3.0,
+            p_sent_off=0.1,
+            exp_goals_conceded=conceded,
+        ),
+    )
+
+
+SEASON = SeasonProjection(
+    season=2026,
+    from_round=16,
+    players=[
+        projected("p1", "Lautaro Martínez", "Inter", Role.FORWARD, 18.0, 11.0),
+        projected("p2", "Yann Sommer", "Inter", Role.GOALKEEPER, 19.0, 0.0, conceded=0.9),
+        projected("p3", "Nikola Krstović", "Atalanta", Role.FORWARD, 17.0, 8.0),
+        projected("p4", "Bench Player", "Lecce", None, 3.0, 0.2),
+    ],
+)
+
+
+class FakeProjections(ProjectionRepository):
+    def __init__(self, season=SEASON):
+        self.current = season
+
+    def season(self):
+        if self.current is None:
+            raise DataUnavailableError("No projection yet")
+        return self.current
+
+
+MARKET_ROLES = {Role.GOALKEEPER: 8, Role.DEFENDER: 20, Role.MIDFIELDER: 20, Role.FORWARD: 15}
+
+
+def market_player(role, rank):
+    clubs = ("Inter", "Milan", "Roma", "Lazio", "Torino")
+    goals = {Role.GOALKEEPER: 0.0, Role.DEFENDER: 1.5, Role.MIDFIELDER: 4.0, Role.FORWARD: 12.0}
+    return projected(
+        f"{role.value}{rank:02d}",
+        f"{role.name.title()} {rank:02d}",
+        clubs[rank % len(clubs)],
+        role,
+        appearances=19.0 - 0.6 * rank,
+        goals=goals[role] * (1 - 0.04 * rank) + 0.01 * (rank % 3),
+        conceded=1.0 + 0.02 * rank if role is Role.GOALKEEPER else 0.0,
+    )
+
+
+MARKET = SeasonProjection(
+    season=2026,
+    from_round=16,
+    players=[
+        *(
+            market_player(role, rank)
+            for role, count in MARKET_ROLES.items()
+            for rank in range(count)
+        ),
+        projected("newcomer", "New Player", "Como", None, 5.0, 1.0),
+    ],
+)

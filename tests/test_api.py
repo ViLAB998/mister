@@ -1,20 +1,26 @@
-from fakes import SQUAD, FakeForecasts, FakeModels
+from fakes import MARKET, SQUAD, FakeForecasts, FakeModels, FakeProjections
 from fastapi.testclient import TestClient
 import pytest
 
 from mister.adapters.inbound.api import create_app
 from mister.adapters.inbound.main import build_app
-from mister.adapters.outbound.pulp_solver import PulpLineupSolver
-from mister.application.ports.inbound import RankNextRound, RoundPoints, RoundQuery
+from mister.adapters.outbound.pulp_solver import PulpAuctionSolver, PulpLineupSolver
+from mister.application.ports.inbound import PlayerQuery, RankNextRound, RoundPoints
+from mister.application.use_cases.auction import (
+    AdviseAuctionService,
+    FindSimilarPlayersService,
+    GetAuctionPricesService,
+)
 from mister.application.use_cases.lineup import BuildLineupService
 from mister.application.use_cases.models import ListChampionModelsService
 from mister.application.use_cases.predictions import GetPlayerForecastService
+from mister.application.use_cases.projections import RankSeasonService
 from mister.domain.scoring import Role
 
 
 @pytest.fixture
 def client():
-    return TestClient(build_app(FakeForecasts(), FakeModels()))
+    return TestClient(build_app(FakeForecasts(), FakeModels(), FakeProjections()))
 
 
 def test_health(client):
@@ -78,10 +84,11 @@ def test_models(client):
 
 
 def test_missing_data_is_a_503():
-    client = TestClient(build_app(FakeForecasts(None), FakeModels(None)))
+    client = TestClient(build_app(FakeForecasts(None), FakeModels(None), FakeProjections(None)))
 
     assert client.get("/predictions").status_code == 503
     assert client.get("/models").status_code == 503
+    assert client.get("/projections").status_code == 503
     assert client.get("/health").status_code == 200
 
 
@@ -92,7 +99,11 @@ def test_openapi_documents_every_endpoint(client):
         "/health",
         "/predictions",
         "/predictions/{player_key}",
+        "/projections",
         "/lineup",
+        "/auction/prices",
+        "/auction/advice",
+        "/auction/similar/{player_key}",
         "/models",
     }
 
@@ -114,18 +125,22 @@ def test_the_api_only_turns_parameters_into_a_query():
             GetPlayerForecastService(FakeForecasts()),
             ListChampionModelsService(FakeModels()),
             BuildLineupService(FakeForecasts(), PulpLineupSolver()),
+            RankSeasonService(FakeProjections()),
+            GetAuctionPricesService(FakeProjections()),
+            AdviseAuctionService(FakeProjections(), PulpAuctionSolver()),
+            FindSimilarPlayersService(FakeProjections()),
         )
     )
 
     body = client.get("/predictions", params={"team": "Inter", "role": "D", "limit": 5}).json()
 
-    assert ranking.queries == [RoundQuery(team="Inter", role=Role.DEFENDER, limit=5)]
+    assert ranking.queries == [PlayerQuery(team="Inter", role=Role.DEFENDER, limit=5)]
     assert body == {"season": 2026, "round": 16, "players": []}
 
 
 @pytest.fixture
 def squad_client():
-    return TestClient(build_app(FakeForecasts(SQUAD), FakeModels()))
+    return TestClient(build_app(FakeForecasts(SQUAD), FakeModels(), FakeProjections()))
 
 
 def test_best_lineup(squad_client):
@@ -161,3 +176,58 @@ def test_lineup_request_is_validated(squad_client):
     assert (
         squad_client.post("/lineup", json={"players": keys, "max_per_team": 0}).status_code == 422
     )
+
+
+def test_rest_of_season_projections(client):
+    body = client.get("/projections", params={"role": "A"}).json()
+
+    assert (body["season"], body["from_round"]) == (2026, 16)
+    lautaro = body["players"][0]
+    assert [p["player_key"] for p in body["players"]] == ["p1", "p3"]
+    assert lautaro["matches"] == 20
+    assert lautaro["exp_appearances"] == 18.0
+    assert lautaro["exp_points"] == pytest.approx(18 * 6 + 11 * 3 + 2 - 1.5 - 0.1)
+
+
+@pytest.fixture
+def market_client():
+    return TestClient(build_app(FakeForecasts(), FakeModels(), FakeProjections(MARKET)))
+
+
+def test_auction_prices_with_league_settings(market_client):
+    body = market_client.get(
+        "/auction/prices", params={"teams": 2, "credits": 100, "role": "A", "limit": 2}
+    ).json()
+
+    assert body["league"]["teams"] == 2
+    assert body["league"]["budget_forwards"] == 45
+    assert [p["player_key"] for p in body["players"]] == ["A00", "A01"]
+    assert all(p["low"] <= p["price"] <= p["high"] for p in body["players"])
+
+
+def test_auction_advice(market_client):
+    league = {"teams": 2, "credits": 100}
+    body = market_client.post(
+        "/auction/advice", json={"league": league, "owned": ["A00"], "credits_left": 70}
+    ).json()
+
+    assert [p["player_key"] for p in body["owned"]] == ["A00"]
+    assert len(body["buy"]) == 24
+    assert body["remaining"] == body["credits_left"] - body["spent"] >= 0
+
+    error = market_client.post("/auction/advice", json={"league": league, "owned": ["nobody"]})
+    assert error.status_code == 422
+    assert error.json()["players"] == ["nobody"]
+    bad = market_client.post("/auction/advice", json={"league": {"teams": 1}})
+    assert bad.status_code == 422
+    budgets = {"budget_forwards": 50}
+    assert market_client.post("/auction/advice", json={"league": budgets}).status_code == 422
+    assert market_client.get("/auction/prices", params=budgets).status_code == 422
+
+
+def test_cheaper_similar_players(market_client):
+    found = market_client.get("/auction/similar/C03", params={"teams": 2, "credits": 100}).json()
+
+    assert len(found) == 5
+    assert all(f["player"]["role"] == "C" for f in found)
+    assert market_client.get("/auction/similar/nobody").status_code == 404

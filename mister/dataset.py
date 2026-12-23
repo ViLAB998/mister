@@ -9,7 +9,13 @@ import requests
 from tqdm import tqdm
 import typer
 
-from mister.adapters.outbound.goal_api import SERIE_A_ID, GoalApiClient, RoundStatus, rounds_status
+from mister.adapters.outbound.goal_api import (
+    FINISHED,
+    SERIE_A_ID,
+    GoalApiClient,
+    RoundStatus,
+    rounds_status,
+)
 from mister.config import RAW_DATA_DIR
 
 TRANSFERMARKT_URL = (
@@ -24,6 +30,7 @@ ROUNDS_PER_SEASON = 38
 DEFAULT_MAX_REQUESTS = 900
 LIST_COST = 5
 NEXT_ROUND_FILE = "next_round.json"
+SEASON_FILE = "season.json"
 
 app = typer.Typer()
 
@@ -145,7 +152,20 @@ def download_next_round(client: GoalApiClient, start_year: int, dest: Path) -> i
     dest.parent.mkdir(parents=True, exist_ok=True)
     payload = {"season": start_year, "round": number, "fixtures": details}
     dest.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
+    remaining = {"season": start_year, "fixtures": not_played(fixtures)}
+    dest.with_name(SEASON_FILE).write_text(
+        json.dumps(remaining, ensure_ascii=False, indent=1), encoding="utf-8"
+    )
     return number
+
+
+def not_played(fixtures: list[dict]) -> list[dict]:
+    return [
+        fixture
+        for fixture in fixtures
+        if fixture.get("matchStatus") != FINISHED
+        and str(fixture.get("matchRound") or "").isdigit()
+    ]
 
 
 @app.command()

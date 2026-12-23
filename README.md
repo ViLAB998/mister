@@ -11,7 +11,7 @@ For each player in a team's roster it estimates the chance of playing, the expec
 The offline pipeline is a sequence of DVC stages, with data on a private remote and experiments tracked in MLflow:
 
 ```
-validate → clean → roles → elo → snapshots → features → evaluate → ablation → train → predict → score → publish
+validate → clean → roles → elo → snapshots → features → evaluate → ablation → train → predict → score → project → publish
 ```
 
 | Stage | What it does |
@@ -24,6 +24,7 @@ validate → clean → roles → elo → snapshots → features → evaluate →
 | `evaluate`, `ablation` | walk-forward evaluation of baselines, linear models and LightGBM on five targets |
 | `train` | trains the chosen model of each target and registers it in MLflow as champion or challenger |
 | `predict`, `score` | predictions and expected fantasy points for the next round, by role |
+| `project` | expected fantasy points of every player over the rest of the season |
 | `publish` | stores them in PostgreSQL as a new prediction run, read by the API |
 
 ## Quick start
@@ -40,7 +41,7 @@ uv run pytest
 
 ## API
 
-`uv run uvicorn mister.adapters.inbound.main:create --factory` serves the predictions of the next round, the best lineup of a roster and the models in use; the interactive documentation is at `/docs`.
+`uv run uvicorn mister.adapters.inbound.main:create --factory` serves the predictions of the next round and of the rest of the season, the best lineup of a roster, auction prices and advice, cheaper similar players and the models in use; the interactive documentation is at `/docs`.
 
 ## Documentation
 
@@ -63,7 +64,7 @@ The documentation is in `docs/` and is built with MkDocs (`uv run mkdocs serve -
 ├── mister/
 │   ├── dataset.py         downloads from GOAL API, DataHub and Transfermarkt
 │   ├── clean.py, roles.py, elo.py, snapshot.py, features.py
-│   ├── modeling/          evaluate, ablation, train, predict, score
+│   ├── modeling/          evaluate, ablation, train, predict, score, project
 │   ├── domain/            pure domain code: teams, roles, ScoreEngine
 │   ├── application/       inbound ports (use cases), outbound ports, use-case services
 │   └── adapters/          implementations of the ports

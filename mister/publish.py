@@ -15,6 +15,7 @@ app = typer.Typer()
 @app.command()
 def main(
     scores_path: Path = PROCESSED_DATA_DIR / "scores.parquet",
+    projection_path: Path = PROCESSED_DATA_DIR / "projection.parquet",
     train_report_path: Path = REPORTS_DIR / "train.json",
     report_path: Path = REPORTS_DIR / "publish.json",
 ) -> None:
@@ -25,7 +26,12 @@ def main(
     engine = engine_for(url)
     create_tables(engine)
     scores = pd.read_parquet(scores_path)
-    run_id = publish(engine, scores, json.loads(train_report_path.read_text(encoding="utf-8")))
+    run_id = publish(
+        engine,
+        scores,
+        json.loads(train_report_path.read_text(encoding="utf-8")),
+        pd.read_parquet(projection_path),
+    )
 
     report = {
         "run_id": run_id,
