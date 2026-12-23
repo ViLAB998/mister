@@ -1,20 +1,12 @@
+from dataclasses import replace
+
 from fakes import MARKET, SQUAD, FakeForecasts, FakeModels, FakeProjections
 from fastapi.testclient import TestClient
 import pytest
 
 from mister.adapters.inbound.api import create_app
-from mister.adapters.inbound.main import build_app
-from mister.adapters.outbound.pulp_solver import PulpAuctionSolver, PulpLineupSolver
+from mister.adapters.inbound.main import build_app, use_cases
 from mister.application.ports.inbound import PlayerQuery, RankNextRound, RoundPoints
-from mister.application.use_cases.auction import (
-    AdviseAuctionService,
-    FindSimilarPlayersService,
-    GetAuctionPricesService,
-)
-from mister.application.use_cases.lineup import BuildLineupService
-from mister.application.use_cases.models import ListChampionModelsService
-from mister.application.use_cases.predictions import GetPlayerForecastService
-from mister.application.use_cases.projections import RankSeasonService
 from mister.domain.scoring import Role
 
 
@@ -119,18 +111,10 @@ class RecordingRanking(RankNextRound):
 
 def test_the_api_only_turns_parameters_into_a_query():
     ranking = RecordingRanking()
-    client = TestClient(
-        create_app(
-            ranking,
-            GetPlayerForecastService(FakeForecasts()),
-            ListChampionModelsService(FakeModels()),
-            BuildLineupService(FakeForecasts(), PulpLineupSolver()),
-            RankSeasonService(FakeProjections()),
-            GetAuctionPricesService(FakeProjections()),
-            AdviseAuctionService(FakeProjections(), PulpAuctionSolver()),
-            FindSimilarPlayersService(FakeProjections()),
-        )
+    wired = replace(
+        use_cases(FakeForecasts(), FakeModels(), FakeProjections()), rank_next_round=ranking
     )
+    client = TestClient(create_app(wired))
 
     body = client.get("/predictions", params={"team": "Inter", "role": "D", "limit": 5}).json()
 
@@ -214,6 +198,8 @@ def test_auction_advice(market_client):
     assert [p["player_key"] for p in body["owned"]] == ["A00"]
     assert len(body["buy"]) == 24
     assert body["remaining"] == body["credits_left"] - body["spent"] >= 0
+    assert len(body["starters"]) == 11
+    assert body["formation"] in {"3-4-3", "3-5-2", "4-3-3", "4-4-2", "4-5-1", "5-3-2", "5-4-1"}
 
     error = market_client.post("/auction/advice", json={"league": league, "owned": ["nobody"]})
     assert error.status_code == 422

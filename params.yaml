@@ -29,3 +29,4 @@ scoring:
   yellow_card: -0.5
   red_card: -1
   goal_conceded: -1
+  clean_sheet: 1

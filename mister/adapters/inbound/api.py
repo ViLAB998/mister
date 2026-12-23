@@ -1,8 +1,11 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from importlib.metadata import PackageNotFoundError, version
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
+from mcp.server import MCPServer
 
 from mister.adapters.inbound.schemas import (
     Advice,
@@ -22,17 +25,7 @@ from mister.application.errors import (
     InvalidRequestError,
     PlayerNotFoundError,
 )
-from mister.application.ports.inbound import (
-    AdviseAuction,
-    BuildLineup,
-    FindSimilarPlayers,
-    GetAuctionPrices,
-    GetPlayerForecast,
-    ListChampionModels,
-    PlayerQuery,
-    RankNextRound,
-    RankSeason,
-)
+from mister.application.ports.inbound import PlayerQuery, UseCases
 from mister.domain.auction import League
 from mister.domain.scoring import Role
 
@@ -64,38 +57,42 @@ def league_settings(
     budget_defenders: Annotated[int, Query(ge=0, le=100, description="Percent for D")] = 17,
     budget_midfielders: Annotated[int, Query(ge=0, le=100, description="Percent for C")] = 30,
     budget_forwards: Annotated[int, Query(ge=0, le=100, description="Percent for A")] = 45,
+    bench_weight: Annotated[
+        float, Query(ge=0, le=1, description="Share of the points of a bench player")
+    ] = 0.15,
 ) -> League:
     try:
         return League(
-            teams,
-            credits,
-            goalkeepers,
-            defenders,
-            midfielders,
-            forwards,
-            budget_goalkeepers,
-            budget_defenders,
-            budget_midfielders,
-            budget_forwards,
+            teams=teams,
+            credits=credits,
+            goalkeepers=goalkeepers,
+            defenders=defenders,
+            midfielders=midfielders,
+            forwards=forwards,
+            budget_goalkeepers=budget_goalkeepers,
+            budget_defenders=budget_defenders,
+            budget_midfielders=budget_midfielders,
+            budget_forwards=budget_forwards,
+            bench_weight=bench_weight,
         )
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
 
 
-def create_app(
-    rank_next_round: RankNextRound,
-    get_player_forecast: GetPlayerForecast,
-    list_champion_models: ListChampionModels,
-    build_lineup: BuildLineup,
-    rank_season: RankSeason,
-    get_auction_prices: GetAuctionPrices,
-    advise_auction: AdviseAuction,
-    find_similar_players: FindSimilarPlayers,
-) -> FastAPI:
+def create_app(use_cases: UseCases, mcp: MCPServer | None = None) -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        if mcp is None:
+            yield
+            return
+        async with mcp.session_manager.run():
+            yield
+
     app = FastAPI(
         title="Mister",
         version=app_version(),
         description="Predictions and fantasy-football advice for the next Serie A round.",
+        lifespan=lifespan,
     )
 
     @app.exception_handler(DataUnavailableError)
@@ -120,32 +117,32 @@ def create_app(
 
     @app.get("/predictions", tags=["predictions"])
     def next_round(query: Annotated[PlayerQuery, Depends(player_query)]) -> RoundPredictions:
-        return RoundPredictions.of(rank_next_round.execute(query))
+        return RoundPredictions.of(use_cases.rank_next_round.execute(query))
 
     @app.get("/predictions/{player_key}", tags=["predictions"])
     def player_prediction(player_key: str) -> PlayerPrediction:
-        return PlayerPrediction.of(get_player_forecast.execute(player_key))
+        return PlayerPrediction.of(use_cases.get_player_forecast.execute(player_key))
 
     @app.get("/projections", tags=["predictions"])
     def rest_of_season(
         query: Annotated[PlayerQuery, Depends(player_query)],
     ) -> SeasonProjections:
-        return SeasonProjections.of(rank_season.execute(query))
+        return SeasonProjections.of(use_cases.rank_season.execute(query))
 
     @app.post("/lineup", tags=["advice"])
     def best_lineup(request: LineupRequest) -> Lineup:
-        return Lineup.of(build_lineup.execute(request.query()))
+        return Lineup.of(use_cases.build_lineup.execute(request.query()))
 
     @app.get("/auction/prices", tags=["advice"])
     def auction_prices(
         query: Annotated[PlayerQuery, Depends(player_query)],
         league: Annotated[League, Depends(league_settings)],
     ) -> AuctionPrices:
-        return AuctionPrices.of(get_auction_prices.execute(query, league))
+        return AuctionPrices.of(use_cases.get_auction_prices.execute(query, league))
 
     @app.post("/auction/advice", tags=["advice"])
     def auction_advice(request: AdviceRequest) -> Advice:
-        return Advice.of(advise_auction.execute(request.query()))
+        return Advice.of(use_cases.advise_auction.execute(request.query()))
 
     @app.get("/auction/similar/{player_key}", tags=["advice"])
     def similar_players(
@@ -154,11 +151,14 @@ def create_app(
         limit: Annotated[int, Query(ge=1, le=20)] = 5,
     ) -> list[Similar]:
         return [
-            Similar.of(found) for found in find_similar_players.execute(player_key, league, limit)
+            Similar.of(found)
+            for found in use_cases.find_similar_players.execute(player_key, league, limit)
         ]
 
     @app.get("/models", tags=["models"])
     def models_in_use() -> list[ChampionModel]:
-        return [ChampionModel.of(info) for info in list_champion_models.execute()]
+        return [ChampionModel.of(info) for info in use_cases.list_champion_models.execute()]
 
+    if mcp is not None:
+        app.mount("/", mcp.streamable_http_app())
     return app

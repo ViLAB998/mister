@@ -70,6 +70,7 @@ class AdviceQuery:
 class Purchase:
     player: PricedPlayer
     alternatives: list[PricedPlayer]
+    starter: bool
 
 
 @dataclass(frozen=True)
@@ -78,7 +79,10 @@ class AuctionAdvice:
     from_round: int
     credits_left: int
     spent: int
+    formation: str
+    starters: list[str]
     exp_points: float
+    bench_points: float
     owned: list[PricedPlayer]
     buy: list[Purchase]
 
@@ -147,3 +151,15 @@ class AdviseAuction(ABC):
 class FindSimilarPlayers(ABC):
     @abstractmethod
     def execute(self, player_key: str, league: League, limit: int) -> list[SimilarPlayer]: ...
+
+
+@dataclass(frozen=True)
+class UseCases:
+    rank_next_round: RankNextRound
+    get_player_forecast: GetPlayerForecast
+    list_champion_models: ListChampionModels
+    build_lineup: BuildLineup
+    rank_season: RankSeason
+    get_auction_prices: GetAuctionPrices
+    advise_auction: AdviseAuction
+    find_similar_players: FindSimilarPlayers

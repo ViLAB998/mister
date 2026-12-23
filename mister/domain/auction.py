@@ -2,7 +2,7 @@ from dataclasses import dataclass
 import math
 
 from mister.domain.forecasts import PlayerProjection
-from mister.domain.scoring import Forecast, Role, ScoreEngine, ScoringRules
+from mister.domain.scoring import Role, ScoreEngine, ScoringRules, SeasonTotals
 
 PERCENT = 100
 
@@ -19,6 +19,7 @@ class League:
     budget_defenders: int = 17
     budget_midfielders: int = 30
     budget_forwards: int = 45
+    bench_weight: float = 0.15
     min_price: int = 1
 
     def __post_init__(self) -> None:
@@ -63,19 +64,25 @@ class Valuation:
     high: float
 
 
-def points_spread(totals: Forecast, matches: int, role: Role | None, rules: ScoringRules) -> float:
+def points_spread(
+    totals: SeasonTotals, matches: int, role: Role | None, rules: ScoringRules
+) -> float:
     if matches <= 0:
         return 0.0
-    share = min(totals.p_played / matches, 1.0)
+    share = min(totals.exp_appearances / matches, 1.0)
     variance = (
         rules.base_vote**2 * matches * share * (1 - share)
         + rules.goal**2 * totals.exp_goals
         + rules.assist**2 * totals.exp_assists
-        + rules.yellow_card**2 * totals.p_yellow_card
-        + rules.red_card**2 * totals.p_sent_off
+        + rules.yellow_card**2 * totals.exp_yellow_cards
+        + rules.red_card**2 * totals.exp_red_cards
     )
     if role is Role.GOALKEEPER:
-        variance += rules.goal_conceded**2 * totals.p_played * totals.exp_goals_conceded
+        clean = min(totals.exp_clean_sheets / matches, 1.0)
+        variance += (
+            rules.goal_conceded** 2 * totals.exp_appearances * totals.exp_goals_conceded
+            + rules.clean_sheet** 2 * matches * clean * (1 - clean)
+        )
     return math.sqrt(variance)
 
 
@@ -93,7 +100,7 @@ def valuations(
 ) -> list[Valuation]:
     known = [player for player in players if player.role is not None]
     points = {
-        player.player_key: engine.expected_points(player.totals, player.role) for player in known
+        player.player_key: engine.season_points(player.totals, player.role) for player in known
     }
     by_role: dict[Role, list[float]] = {}
     for player in known:
@@ -133,12 +140,13 @@ def valuations(
 
 def profile(valuation: Valuation) -> list[float]:
     totals, matches = valuation.player.totals, valuation.player.matches
-    appearances = totals.p_played
+    appearances = totals.exp_appearances
     per_game = [
         totals.exp_goals,
         totals.exp_assists,
-        totals.p_yellow_card,
-        totals.p_sent_off,
+        totals.exp_yellow_cards,
+        totals.exp_red_cards,
+        totals.exp_clean_sheets,
     ]
     rates = [value / appearances if appearances > 0 else 0.0 for value in per_game]
     share = appearances / matches if matches > 0 else 0.0

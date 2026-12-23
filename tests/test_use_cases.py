@@ -1,3 +1,5 @@
+import math
+
 from fakes import MODELS, FakeForecasts, FakeModels, FakeProjections
 import pytest
 
@@ -33,7 +35,9 @@ def test_points_follow_the_role_of_the_player():
     service = GetPlayerForecastService(FakeForecasts())
 
     sommer, unknown = service.execute("p2"), service.execute("p4")
-    assert sommer.exp_points == pytest.approx(0.9 * 6 + 0.1 - 0.025 - 0.002 - 0.9 * 0.8)
+    assert sommer.exp_points == pytest.approx(
+        0.9 * 6 + 0.1 - 0.025 - 0.002 - 0.9 * 0.8 + 0.9 * math.exp(-0.8)
+    )
     assert unknown.player.role is None
     assert unknown.exp_points == pytest.approx(0.1 * 6 + 0.01 * 3 + 0.1 - 0.025 - 0.002)
 
@@ -90,7 +94,7 @@ def test_the_rest_of_the_season_is_ranked_with_the_role_of_each_player():
     assert (season.season, season.from_round) == (2026, 16)
     assert [p.player.player_key for p in season.players] == ["p1", "p3", "p2", "p4"]
     sommer = season.players[2]
-    assert sommer.exp_points == pytest.approx(19 * 6 + 2 - 1.5 - 0.1 - 19 * 0.9)
+    assert sommer.exp_points == pytest.approx(19 * 6 + 2 - 1.5 - 0.1 - 19 * 0.9 + 7)
 
 
 def test_the_season_is_filtered_like_the_next_round():

@@ -352,8 +352,8 @@ stages:
       size: 12026
     - path: mister/domain/scoring.py
       hash: md5
-      md5: 65d36dea0f927e47495d373a67aa05f4
-      size: 1493
+      md5: 9365a4626c51eb386958147b6fe1ec50
+      size: 2539
     - path: mister/modeling/score.py
       hash: md5
       md5: 97038f13b243919e0691867d4845a51c
@@ -367,15 +367,16 @@ stages:
           yellow_card: -0.5
           red_card: -1
           goal_conceded: -1
+          clean_sheet: 1
     outs:
     - path: data/processed/scores.parquet
       hash: md5
-      md5: f72ba200e10c0e4ba80e639c47fc2066
-      size: 57581
+      md5: 8ce997f14f4f61d469908551ad8eb9ac
+      size: 57580
     - path: reports/scores.json
       hash: md5
-      md5: 78e4e1e2a3229571711611f05c1fde3d
-      size: 424
+      md5: a5dafde37794de71540baab61f2b456d
+      size: 446
   validate:
     cmd: python -m mister.validate
     deps:
@@ -411,24 +412,24 @@ stages:
     deps:
     - path: data/processed/projection.parquet
       hash: md5
-      md5: 70c8c59534d16515a507e09866436aaf
-      size: 57701
+      md5: 12a2c0f01022d6841875853f7595cc73
+      size: 63418
     - path: data/processed/scores.parquet
       hash: md5
-      md5: f72ba200e10c0e4ba80e639c47fc2066
-      size: 57581
+      md5: 8ce997f14f4f61d469908551ad8eb9ac
+      size: 57580
     - path: mister/adapters/outbound/postgres.py
       hash: md5
-      md5: 218b73a6e8fb3191a8765867efc0c824
-      size: 10620
+      md5: 4c10bb89aba502c518cb44b56862bec6
+      size: 10622
     - path: mister/domain/forecasts.py
       hash: md5
-      md5: e2268260aa70c570a525b16e1cd79dd5
-      size: 1393
+      md5: f73e99cb6cf6b9909c29a921231c06ae
+      size: 1220
     - path: mister/publish.py
       hash: md5
-      md5: 57c46825140dd84b55d0f7fa6fbc8c19
-      size: 1523
+      md5: f0d70d4d0859fa3e15745f8298c4ab4f
+      size: 1525
     - path: reports/train.json
       hash: md5
       md5: 8850fef9e1e54ffbdfaa933ad06e1c86
@@ -436,7 +437,7 @@ stages:
     outs:
     - path: reports/publish.json
       hash: md5
-      md5: 415a58a0c5eeefb16eab4bcf570d3d45
+      md5: a1a61acfb84497c053a1668c1f4330dd
       size: 93
   roles:
     cmd: python -m mister.roles
@@ -496,8 +497,8 @@ stages:
       nfiles: 2
     - path: mister/domain/scoring.py
       hash: md5
-      md5: 65d36dea0f927e47495d373a67aa05f4
-      size: 1493
+      md5: 9365a4626c51eb386958147b6fe1ec50
+      size: 2539
     - path: mister/features.py
       hash: md5
       md5: 190b73fb766ea68582e59b0fd809dbb4
@@ -508,8 +509,8 @@ stages:
       size: 7090
     - path: mister/modeling/project.py
       hash: md5
-      md5: 30fbae40ad5d8e5a13e480347227bc77
-      size: 8016
+      md5: 52c20e52c17a1678989d61c760fbc9ee
+      size: 8198
     - path: mister/modeling/score.py
       hash: md5
       md5: 97038f13b243919e0691867d4845a51c
@@ -532,6 +533,7 @@ stages:
           yellow_card: -0.5
           red_card: -1
           goal_conceded: -1
+          clean_sheet: 1
         snapshots:
           roster_window: 10
           form_windows:
@@ -542,9 +544,9 @@ stages:
     outs:
     - path: data/processed/projection.parquet
       hash: md5
-      md5: 70c8c59534d16515a507e09866436aaf
-      size: 57701
+      md5: 12a2c0f01022d6841875853f7595cc73
+      size: 63418
     - path: reports/projection.json
       hash: md5
-      md5: 04e069a4e15da9faa504fa9332843872
+      md5: 4d82858d950cedb99ab60720b02b98a9
       size: 215

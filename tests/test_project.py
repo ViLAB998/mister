@@ -1,10 +1,11 @@
 import json
+import math
 
 import pandas as pd
 import pytest
 
 from mister.domain.forecasts import season_totals
-from mister.domain.scoring import Role, ScoreEngine
+from mister.domain.scoring import Forecast, Role, ScoreEngine
 from mister.elo import load_params as load_elo_params
 from mister.modeling.predict import fixture_rows, upcoming_features
 from mister.modeling.project import match_features, season_rows, totals
@@ -89,7 +90,17 @@ def test_season_totals_give_back_the_sum_of_the_match_points():
     )
     engine = ScoreEngine()
     per_match = [
-        engine.expected_points(season_totals_row(row), Role.GOALKEEPER)
+        engine.expected_points(
+            Forecast(
+                p_played=row["p_played"],
+                exp_goals=row["exp_goals"],
+                exp_assists=row["exp_assists"],
+                p_yellow_card=row["p_yellow_card"],
+                p_sent_off=row["p_sent_off"],
+                exp_goals_conceded=row["exp_goals_conceded"],
+            ),
+            Role.GOALKEEPER,
+        )
         for row in scores.to_dict("records")
     ]
     scores["exp_points"] = per_match
@@ -99,23 +110,11 @@ def test_season_totals_give_back_the_sum_of_the_match_points():
     row = projection.iloc[0]
     assert (row["matches"], row["from_round"]) == (2, 16)
     assert row["exp_goals_conceded"] == pytest.approx((0.9 * 1.4 + 0.5 * 0.6) / 1.4)
-    assert engine.expected_points(season_totals(row), Role.GOALKEEPER) == pytest.approx(
+    assert row["exp_clean_sheets"] == pytest.approx(0.9 * math.exp(-1.4) + 0.5 * math.exp(-0.6))
+    assert engine.season_points(season_totals(row), Role.GOALKEEPER) == pytest.approx(
         sum(per_match)
     )
     assert row["exp_points"] == pytest.approx(sum(per_match))
-
-
-def season_totals_row(row):
-    return season_totals(
-        {
-            "exp_appearances": row["p_played"],
-            "exp_goals": row["exp_goals"],
-            "exp_assists": row["exp_assists"],
-            "exp_yellow_cards": row["p_yellow_card"],
-            "exp_red_cards": row["p_sent_off"],
-            "exp_goals_conceded": row["exp_goals_conceded"],
-        }
-    )
 
 
 def test_the_projection_stage_covers_the_rest_of_the_season(pipeline):

@@ -13,7 +13,7 @@ from mister.domain.forecasts import (
     RoundForecast,
     SeasonProjection,
 )
-from mister.domain.scoring import Forecast, Role
+from mister.domain.scoring import Forecast, Role, SeasonTotals
 
 KICKOFF = datetime(2026, 12, 21, 19, 45, tzinfo=UTC)
 
@@ -99,20 +99,21 @@ class FakeModels(ModelCatalog):
         return self.models
 
 
-def projected(key, name, team, role, appearances, goals, conceded=0.0):
+def projected(key, name, team, role, appearances, goals, conceded=0.0, clean_sheets=0.0):
     return PlayerProjection(
         player_key=key,
         name=name,
         team=team,
         role=role,
         matches=20,
-        totals=Forecast(
-            p_played=appearances,
+        totals=SeasonTotals(
+            exp_appearances=appearances,
             exp_goals=goals,
             exp_assists=2.0,
-            p_yellow_card=3.0,
-            p_sent_off=0.1,
+            exp_yellow_cards=3.0,
+            exp_red_cards=0.1,
             exp_goals_conceded=conceded,
+            exp_clean_sheets=clean_sheets,
         ),
     )
 
@@ -122,7 +123,16 @@ SEASON = SeasonProjection(
     from_round=16,
     players=[
         projected("p1", "Lautaro Martínez", "Inter", Role.FORWARD, 18.0, 11.0),
-        projected("p2", "Yann Sommer", "Inter", Role.GOALKEEPER, 19.0, 0.0, conceded=0.9),
+        projected(
+            "p2",
+            "Yann Sommer",
+            "Inter",
+            Role.GOALKEEPER,
+            19.0,
+            0.0,
+            conceded=0.9,
+            clean_sheets=7.0,
+        ),
         projected("p3", "Nikola Krstović", "Atalanta", Role.FORWARD, 17.0, 8.0),
         projected("p4", "Bench Player", "Lecce", None, 3.0, 0.2),
     ],

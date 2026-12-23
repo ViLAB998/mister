@@ -13,7 +13,7 @@ class RankSeasonService(RankSeason):
         season = self.projections.season()
         ranked = sorted(
             (
-                ProjectedPoints(player, self.engine.expected_points(player.totals, player.role))
+                ProjectedPoints(player, self.engine.season_points(player.totals, player.role))
                 for player in season.players
                 if matches(player, query)
             ),

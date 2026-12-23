@@ -7,10 +7,11 @@
     "assist": 1,
     "yellow_card": -0.5,
     "red_card": -1,
-    "goal_conceded": -1
+    "goal_conceded": -1,
+    "clean_sheet": 1
   },
-  "mean_exp_points": 2.881,
-  "mean_exp_points_likely_starters": 5.431,
+  "mean_exp_points": 2.892,
+  "mean_exp_points_likely_starters": 5.46,
   "max_exp_points": 7.487,
   "mean_exp_goals_conceded": 1.221,
   "roles": {

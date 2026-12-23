@@ -1,17 +1,10 @@
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from datetime import datetime
 
-from mister.domain.scoring import Forecast, Role
+from mister.domain.scoring import Forecast, Role, SeasonTotals
 
-SEASON_TOTALS = {
-    "exp_appearances": "p_played",
-    "exp_goals": "exp_goals",
-    "exp_assists": "exp_assists",
-    "exp_yellow_cards": "p_yellow_card",
-    "exp_red_cards": "p_sent_off",
-    "exp_goals_conceded": "exp_goals_conceded",
-}
+SEASON_TOTALS = [field.name for field in fields(SeasonTotals)]
 
 
 @dataclass(frozen=True)
@@ -52,7 +45,7 @@ class PlayerProjection:
     team: str
     role: Role | None
     matches: int
-    totals: Forecast
+    totals: SeasonTotals
 
 
 @dataclass(frozen=True)
@@ -62,5 +55,5 @@ class SeasonProjection:
     players: list[PlayerProjection]
 
 
-def season_totals(values: Mapping[str, float]) -> Forecast:
-    return Forecast(**{field: float(values[column]) for column, field in SEASON_TOTALS.items()})
+def season_totals(values: Mapping[str, float]) -> SeasonTotals:
+    return SeasonTotals(**{name: float(values[name]) for name in SEASON_TOTALS})

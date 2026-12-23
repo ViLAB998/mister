@@ -85,6 +85,7 @@ class PlayerSeason(BaseModel):
     exp_yellow_cards: float = Field(ge=0)
     exp_red_cards: float = Field(ge=0)
     exp_goals_conceded: float = Field(ge=0)
+    exp_clean_sheets: float = Field(ge=0)
     exp_points: float
 
     @classmethod
@@ -96,12 +97,7 @@ class PlayerSeason(BaseModel):
             team=player.team,
             role=player.role,
             matches=player.matches,
-            exp_appearances=totals.p_played,
-            exp_goals=totals.exp_goals,
-            exp_assists=totals.exp_assists,
-            exp_yellow_cards=totals.p_yellow_card,
-            exp_red_cards=totals.p_sent_off,
-            exp_goals_conceded=totals.exp_goals_conceded,
+            **totals.__dict__,
             exp_points=projected.exp_points,
         )
 
@@ -131,6 +127,9 @@ class LeagueSettings(BaseModel):
     budget_defenders: int = Field(17, ge=0, le=100, description="Percent of credits for D")
     budget_midfielders: int = Field(30, ge=0, le=100, description="Percent of credits for C")
     budget_forwards: int = Field(45, ge=0, le=100, description="Percent of credits for A")
+    bench_weight: float = Field(
+        0.15, ge=0, le=1, description="Share of the points of a bench player that counts"
+    )
 
     @model_validator(mode="after")
     def budgets_add_up(self) -> "LeagueSettings":
@@ -204,6 +203,7 @@ class AdviceRequest(BaseModel):
 class PurchaseAdvice(BaseModel):
     player: PlayerPrice
     alternatives: list[PlayerPrice]
+    starter: bool
 
 
 class Advice(BaseModel):
@@ -212,7 +212,10 @@ class Advice(BaseModel):
     credits_left: int
     spent: int
     remaining: int
-    exp_points: float
+    formation: str
+    starters: list[str]
+    exp_points: float = Field(description="Expected points of the starting eleven")
+    bench_points: float
     owned: list[PlayerPrice]
     buy: list[PurchaseAdvice]
 
@@ -224,12 +227,16 @@ class Advice(BaseModel):
             credits_left=advice.credits_left,
             spent=advice.spent,
             remaining=advice.credits_left - advice.spent,
+            formation=advice.formation,
+            starters=advice.starters,
             exp_points=advice.exp_points,
+            bench_points=advice.bench_points,
             owned=[PlayerPrice.of(player) for player in advice.owned],
             buy=[
                 PurchaseAdvice(
                     player=PlayerPrice.of(purchase.player),
                     alternatives=[PlayerPrice.of(other) for other in purchase.alternatives],
+                    starter=purchase.starter,
                 )
                 for purchase in advice.buy
             ],

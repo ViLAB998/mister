@@ -41,7 +41,7 @@ uv run pytest
 
 ## API
 
-`uv run uvicorn mister.adapters.inbound.main:create --factory` serves the predictions of the next round and of the rest of the season, the best lineup of a roster, auction prices and advice, cheaper similar players and the models in use; the interactive documentation is at `/docs`.
+`uv run uvicorn mister.adapters.inbound.main:create --factory` serves, as a REST API and as an MCP server at `/mcp`, the predictions of the next round and of the rest of the season, the best lineup of a roster, auction prices and advice, cheaper similar players and the models in use; the interactive documentation is at `/docs`.
 
 ## Documentation
 
