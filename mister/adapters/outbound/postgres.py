@@ -1,4 +1,8 @@
+from collections.abc import Iterator
+from contextlib import contextmanager
+
 import pandas as pd
+from psycopg.errors import UndefinedTable
 from sqlalchemy import (
     Boolean,
     Column,
@@ -18,6 +22,7 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.dialects.postgresql import insert as upsert
+from sqlalchemy.exc import ProgrammingError
 
 from mister.adapters.outbound.parquet_checks import outcome, role
 from mister.application.errors import DataUnavailableError
@@ -264,6 +269,19 @@ def publish(
     return run_id
 
 
+@contextmanager
+def reading(engine: Engine) -> Iterator:
+    try:
+        with engine.connect() as connection:
+            yield connection
+    except ProgrammingError as error:
+        if isinstance(error.orig, UndefinedTable):
+            raise DataUnavailableError(
+                "Nothing published yet: run the publish stage on this database"
+            ) from error
+        raise
+
+
 def latest_run(connection) -> dict:
     run = connection.execute(
         select(prediction_runs).order_by(prediction_runs.c.run_id.desc()).limit(1)
@@ -279,7 +297,7 @@ class PostgresForecastRepository(ForecastRepository):
 
     def next_round(self) -> RoundForecast:
         team, opponent = teams.alias("team"), teams.alias("opponent")
-        with self.engine.connect() as connection:
+        with reading(self.engine) as connection:
             run = latest_run(connection)
             rows = connection.execute(
                 select(
@@ -318,7 +336,7 @@ class PostgresProjectionRepository(ProjectionRepository):
         self.engine = engine
 
     def season(self) -> SeasonProjection:
-        with self.engine.connect() as connection:
+        with reading(self.engine) as connection:
             run = latest_run(connection)
             rows = connection.execute(
                 select(
@@ -352,7 +370,7 @@ class PostgresModelCatalog(ModelCatalog):
         self.engine = engine
 
     def champions(self) -> list[ModelInfo]:
-        with self.engine.connect() as connection:
+        with reading(self.engine) as connection:
             run = latest_run(connection)
             rows = connection.execute(
                 select(run_models)
@@ -379,7 +397,7 @@ class PostgresCheckRepository(CheckRepository):
 
     def rounds(self) -> list[RoundCheck]:
         team, opponent = teams.alias("team"), teams.alias("opponent")
-        with self.engine.connect() as connection:
+        with reading(self.engine) as connection:
             season = connection.execute(select(func.max(walk_forward.c.season))).scalar()
             if season is None:
                 raise DataUnavailableError("No round to check yet: run the backtest stage")

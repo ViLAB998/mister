@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/ViLAB998/mister/actions/workflows/ci.yml/badge.svg)](https://github.com/ViLAB998/mister/actions/workflows/ci.yml)
 
-Mister predicts how every Serie A player is likely to perform in the next round and turns the predictions into fantasy-football advice. It is the project work for *Software Engineering for AI-enabled Systems* (University of Bari, 2026/27).
+Mister predicts how every Serie A player is likely to perform in the next round and turns the predictions into fantasy-football advice. It runs at **https://mister-jxyu.onrender.com** (web app, API docs at `/docs`, MCP server at `/mcp`); the free service sleeps when idle, so the first visit may take about a minute. It is the project work for *Software Engineering for AI-enabled Systems* (University of Bari, 2026/27).
 
 For each player in a team's roster it estimates the chance of playing, the expected goals and assists, and the chance of a yellow and a red card, then combines them into expected fantasy points.
 

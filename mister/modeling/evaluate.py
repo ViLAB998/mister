@@ -241,11 +241,18 @@ def evaluate(table: pd.DataFrame, params: EvaluationParams) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def artifact_location(root: Path, experiment: str) -> str:
+    shared = os.getenv("MLFLOW_ARTIFACT_ROOT")
+    if shared:
+        return f"{shared.rstrip('/')}/{experiment}"
+    return (root / "mlruns").as_uri()
+
+
 def setup_mlflow(root: Path = PROJ_ROOT, experiment: str = EXPERIMENT) -> None:
     default = f"sqlite:///{(root / 'mlflow.db').as_posix()}"
     mlflow.set_tracking_uri(os.getenv("MLFLOW_TRACKING_URI", default))
     if mlflow.get_experiment_by_name(experiment) is None:
-        mlflow.create_experiment(experiment, artifact_location=(root / "mlruns").as_uri())
+        mlflow.create_experiment(experiment, artifact_location=artifact_location(root, experiment))
     mlflow.set_experiment(experiment)
 
 

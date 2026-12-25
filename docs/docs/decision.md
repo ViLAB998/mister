@@ -2,6 +2,21 @@
 
 Each entry records a decision, why it was taken and what it changes. Newest first.
 
+## 2026-12-25 · Scheduled retraining in GitHub Actions with a shared MLflow
+ 
+**Context.** After every round the data, the models, the backtest and the predictions must be updated without anyone running the pipeline by hand. The prediction stage loads the champion models from the MLflow registry, which so far was a file on the development machine, so a machine in the cloud could not find them. DagsHub, the hosted MLflow of the course, cannot be used.
+ 
+**Decision.**
+ 
+- A scheduled workflow on GitHub Actions, every morning, and on demand: it downloads the rounds completed since the last run and stops if there is none; otherwise it runs the whole pipeline, pushes the data to the DVC remote and publishes the predictions to the production database. Standard runners are free for a public repository and have the memory the training needs, unlike the free tier of Render.
+- The workflow does not push to `main`: it opens a pull request with `dvc.lock`, the `.dvc` files and the reports, and starts the CI on it (a pull request opened with the workflow token does not trigger the CI by itself, a dispatch does). The site does not wait for the merge: it reads the database.
+- MLflow on services already in use: runs and registry in a `mlflow` database on the production branch of Neon, model files in the B2 bucket of DVC. The pipeline reads `MLFLOW_TRACKING_URI` and `MLFLOW_ARTIFACT_ROOT`; without them it keeps the local `mlflow.db`, so experiments on the development machine do not touch the registry used in production.
+- The secrets live in the `production` environment of the repository: the GOAL API key, the two database URLs and a B2 key.
+ 
+**Alternatives considered.** DagsHub: not available. The registry file versioned with DVC: no new service, but two runs at the same time would leave two diverging registries. Loading the joblib files instead of the registry: simpler, but it drops the champion and challenger aliases the promotion gate needs. A cron job on Render: paid, and too small to train.
+ 
+**Consequences.** Every round costs about 12 GOAL API requests and a few minutes of runner time. The champion of production is decided by the workflow; a training on the development machine registers into the local MLflow only.
+
 ## 2026-12-25 · One Docker image for the API, the MCP server and the web app, deployed on Render
  
 **Context.** Mister has to run outside the development machine, on a free host, with the same dependencies as the tests. The API, the MCP server and the web app already run in one process (`webapp.main:create`); the data lives in PostgreSQL on Neon. Hugging Face Spaces, planned in the backlog, no longer runs Docker Spaces on the free tier, and a pay-per-use cloud would leave the bill open to anyone with the link.
