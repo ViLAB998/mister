@@ -4,6 +4,7 @@ stages:
     deps:
       - mister/validate.py
       - mister/clean.py
+      - mister/domain/roles.py
       - data/raw/goal_api
       - data/raw/datahub
     metrics:
@@ -22,8 +23,23 @@ stages:
       - data/interim/appearances.parquet
       - data/interim/team_stats.parquet
       - data/interim/results_history.parquet
+      - data/interim/lineup_slots.parquet
     metrics:
       - reports/cleaning.json:
+          cache: false
+
+  roles:
+    cmd: python -m mister.roles
+    deps:
+      - mister/roles.py
+      - mister/domain/roles.py
+      - data/interim/lineup_slots.parquet
+    params:
+      - roles
+    outs:
+      - data/processed/roles.parquet
+    metrics:
+      - reports/roles.json:
           cache: false
 
   elo:
@@ -96,6 +112,29 @@ stages:
       - reports/ablation.json:
           cache: false
 
+  backtest:
+    cmd: python -m mister.modeling.backtest
+    deps:
+      - mister/modeling/backtest.py
+      - mister/modeling/evaluate.py
+      - mister/modeling/train.py
+      - mister/modeling/score.py
+      - mister/domain/checks.py
+      - mister/domain/scoring.py
+      - data/processed/features.parquet
+      - data/interim/matches.parquet
+      - data/processed/roles.parquet
+      - reports/evaluation.json
+    params:
+      - lightgbm
+      - registry
+      - scoring
+    outs:
+      - data/processed/backtest.parquet
+    metrics:
+      - reports/backtest.json:
+          cache: false
+
   train:
     cmd: python -m mister.modeling.train
     deps:
@@ -144,10 +183,51 @@ stages:
       - mister/modeling/score.py
       - mister/domain/scoring.py
       - data/processed/predictions.parquet
+      - data/processed/roles.parquet
     params:
       - scoring
     outs:
       - data/processed/scores.parquet
     metrics:
       - reports/scores.json:
+          cache: false
+
+  project:
+    cmd: python -m mister.modeling.project
+    deps:
+      - mister/modeling/project.py
+      - mister/modeling/predict.py
+      - mister/modeling/score.py
+      - mister/snapshot.py
+      - mister/features.py
+      - mister/domain/scoring.py
+      - data/raw/fixtures
+      - data/interim/matches.parquet
+      - data/interim/appearances.parquet
+      - data/interim/team_elo.parquet
+      - data/interim/team_ratings.parquet
+      - data/processed/roles.parquet
+      - reports/train.json
+    params:
+      - snapshots
+      - elo.home_advantage
+      - scoring
+    outs:
+      - data/processed/projection.parquet
+    metrics:
+      - reports/projection.json:
+          cache: false
+
+  publish:
+    cmd: python -m mister.publish
+    deps:
+      - mister/publish.py
+      - mister/adapters/outbound/postgres.py
+      - mister/domain/forecasts.py
+      - data/processed/scores.parquet
+      - data/processed/projection.parquet
+      - data/processed/backtest.parquet
+      - reports/train.json
+    metrics:
+      - reports/publish.json:
           cache: false

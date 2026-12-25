@@ -28,11 +28,11 @@ History: downloaded once from public datasets. Current season: fetched from a fo
 
 ## Data sources
 
-Transfermarkt Datasets (lineups, appearances, players, games); DataHub Serie A results (public domain); GOAL API (current-season lineups, goals, assists, cards, substitutions). Licensing and terms are described in the Dataset Card and in the decision log.
+GOAL API (lineups, goals, assists, cards and substitutions of every match from 2021/22, and the fixtures still to play); DataHub Serie A results (public domain), only to warm up the team ratings before 2021/22. Transfermarkt Datasets is versioned for the previous careers of newcomers, but no stage uses it yet. Licensing and terms are described in the Dataset Card and in the decision log.
 
 ## Features
 
-Known before the round deadline (point in time): recent form (minutes, starts, goals, assists, cards), role, age, strength of the player's team and of the opponent (Elo ratings), home or away, formation. Players are linked across sources by normalized name, age and role.
+Known before the round deadline (point in time): recent form over the last 3, 5 and 10 matches (starts, appearances, minutes, goals, assists, yellow cards), the last match and the days since the last appearance, the season so far and career rates per 90 minutes, strength and recent goals of the player's team and of the opponent (Elo ratings), home or away, first rounds of a new season. The role is not a feature: it turns the predictions into fantasy points.
 
 ## Building models
 

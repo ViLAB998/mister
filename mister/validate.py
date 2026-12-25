@@ -8,8 +8,9 @@ from loguru import logger
 import pandas as pd
 import typer
 
-from mister.clean import Match, Report, goal_count, load_rounds, minute, unique_goals
+from mister.clean import Match, Report, goal_count, load_rounds, minute, number, unique_goals
 from mister.config import RAW_DATA_DIR, REPORTS_DIR
+from mister.domain.roles import lines
 
 app = typer.Typer()
 
@@ -71,13 +72,29 @@ def matches_table(raw: list[Match]) -> pd.DataFrame:
     return table
 
 
+def rounds_table(matches: pd.DataFrame) -> pd.DataFrame:
+    rows = []
+    for season, played in matches.dropna(subset=["season", "round"]).groupby("season")["round"]:
+        present = {int(number) for number in played}
+        rows += [
+            {"season": int(season), "round": number, "downloaded": number in present}
+            for number in range(1, max(present) + 1)
+        ]
+    return pd.DataFrame(rows, columns=["season", "round", "downloaded"])
+
+
 def lineups_table(raw: list[Match]) -> pd.DataFrame:
     rows = [
-        {"match_id": match.get("id"), "side": entry.get("team"), "type": entry.get("type")}
+        {
+            "match_id": match.get("id"),
+            "side": entry.get("team"),
+            "type": entry.get("type"),
+            "slot": number(entry.get("lineupPosition")),
+        }
         for match in raw
         for entry in match.get("lineups") or []
     ]
-    return pd.DataFrame(rows, columns=["match_id", "side", "type"])
+    return pd.DataFrame(rows, columns=["match_id", "side", "type", "slot"])
 
 
 def starters_table(lineups: pd.DataFrame) -> pd.DataFrame:
@@ -86,6 +103,30 @@ def starters_table(lineups: pd.DataFrame) -> pd.DataFrame:
     sides = lineups[lineups["side"].isin(["home", "away"])][["match_id", "side"]].drop_duplicates()
     table = sides.merge(counts.reset_index(), on=["match_id", "side"], how="left")
     return table.fillna({"starters": 0})
+
+
+def formations_table(raw: list[Match], lineups: pd.DataFrame) -> pd.DataFrame:
+    eleven = list(range(1, LINEUP_SIZE + 1))
+    starters = lineups[lineups["type"] == "starting_lineups"]
+    complete = (
+        starters.groupby(["match_id", "side"])["slot"]
+        .apply(lambda slots: sorted(int(slot) for slot in slots.dropna()) == eleven)
+        .rename("slots_complete")
+        .reset_index()
+    )
+    rows = [
+        {
+            "match_id": match.get("id"),
+            "side": side,
+            "system_readable": lines(match.get(f"{side}TeamSystem")) is not None,
+        }
+        for match in raw
+        if match.get("lineups")
+        for side in ("home", "away")
+    ]
+    table = pd.DataFrame(rows, columns=["match_id", "side", "system_readable"])
+    table = table.merge(complete, on=["match_id", "side"], how="left")
+    return table.fillna({"slots_complete": False}).astype({"slots_complete": bool})
 
 
 def events_table(raw: list[Match]) -> pd.DataFrame:
@@ -132,6 +173,12 @@ def checks() -> list[Check]:
     e = gx.expectations
     return [
         Check("matches", "id_present", e.ExpectColumnValuesToNotBeNull(column="match_id"), True),
+        Check(
+            "rounds",
+            "no_round_missing",
+            e.ExpectColumnValuesToBeInSet(column="downloaded", value_set=[True]),
+            True,
+        ),
         Check(
             "matches", "season_readable", e.ExpectColumnValuesToNotBeNull(column="season"), True
         ),
@@ -228,6 +275,16 @@ def checks() -> list[Check]:
             ),
         ),
         Check(
+            "formations",
+            "system_readable",
+            e.ExpectColumnValuesToBeInSet(column="system_readable", value_set=[True], mostly=0.9),
+        ),
+        Check(
+            "formations",
+            "slots_complete",
+            e.ExpectColumnValuesToBeInSet(column="slots_complete", value_set=[True], mostly=0.9),
+        ),
+        Check(
             "events",
             "minute_readable",
             e.ExpectColumnValuesToNotBeNull(column="minute", mostly=0.99),
@@ -260,10 +317,13 @@ def checks() -> list[Check]:
 def tables(goal_api_dir: Path, datahub_dir: Path) -> dict[str, pd.DataFrame]:
     raw = load_rounds(goal_api_dir)
     lineups = lineups_table(raw)
+    matches = matches_table(raw)
     return {
-        "matches": matches_table(raw),
+        "matches": matches,
+        "rounds": rounds_table(matches),
         "lineups": lineups,
         "starters": starters_table(lineups),
+        "formations": formations_table(raw, lineups),
         "events": events_table(raw),
         "datahub": datahub_table(datahub_dir),
     }

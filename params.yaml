@@ -20,6 +20,8 @@ lightgbm:
   colsample_bytree: 0.8
 registry:
   skill_tolerance: 0.005
+roles:
+  seasons: 2
 scoring:
   base_vote: 6
   goal: 3
@@ -27,3 +29,4 @@ scoring:
   yellow_card: -0.5
   red_card: -1
   goal_conceded: -1
+  clean_sheet: 1

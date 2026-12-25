@@ -1,0 +1,16 @@
+{
+  "seasons": [
+    2025,
+    2026
+  ],
+  "starts": 11880,
+  "starts_without_role": 154,
+  "players": 667,
+  "by_role": {
+    "P": 55,
+    "D": 268,
+    "C": 218,
+    "A": 126
+  },
+  "mean_share": 0.952
+}

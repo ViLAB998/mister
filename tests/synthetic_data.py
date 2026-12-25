@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from mister.dataset import NEXT_ROUND_FILE, season_dir
+from mister.dataset import NEXT_ROUND_FILE, SEASON_FILE, season_dir
 
 TEAMS = ["Aurora", "Borgo", "Castello", "Dolomiti", "Etna", "Faro"]
 ROLES = {"P": 2, "D": 6, "C": 6, "A": 4}
@@ -124,7 +124,16 @@ def lineup(league: League, team: int) -> tuple[list[Player], list[Player]]:
     return starters, bench
 
 
+def formation(starters: list[Player]) -> tuple[str, dict[str, int]]:
+    order = list(ROLES)
+    ranked = sorted(starters, key=lambda player: order.index(player.role))
+    slots = {player.key: slot for slot, player in enumerate(ranked, start=1)}
+    counts = [sum(player.role == role for player in starters) for role in order[1:]]
+    return "-".join(str(count) for count in counts if count), slots
+
+
 def lineup_entries(side: str, starters: list[Player], bench: list[Player]) -> list[dict]:
+    _, slots = formation(starters)
     entries = [
         {
             "playerKey": player.key,
@@ -132,6 +141,7 @@ def lineup_entries(side: str, starters: list[Player], bench: list[Player]) -> li
             "type": kind,
             "lineupPlayer": player.name,
             "lineupNumber": str(number),
+            "lineupPosition": str(slots.get(player.key, 0)),
         }
         for kind, players in (("starting_lineups", starters), ("substitutes", bench))
         for number, player in enumerate(players, start=1 if kind == "starting_lineups" else 12)
@@ -246,6 +256,7 @@ def play(league: League, season: int, number: int, kickoff: datetime, home: int,
         changes, on_pitch = substitutions(league, starters, bench)
         goals = int(rng.poisson(expected[side]))
         match[f"{side}TeamFtScore"] = str(goals)
+        match[f"{side}TeamSystem"] = formation(starters)[0]
         match["lineups"] += lineup_entries(side, starters, bench)
         match["substitutions"] += changes
         match["events"] += match_events(league, side, goals, squad, on_pitch)
@@ -266,6 +277,28 @@ def fixture(season: int, number: int, kickoff: datetime, home: int, away: int) -
         "awayTeamId": team_id(away),
         "awayTeamName": TEAMS[away],
     }
+
+
+def write_fixtures(
+    output_dir: Path,
+    season: int,
+    calendar: list[list[tuple[int, int]]],
+    start: datetime,
+    next_number: int,
+) -> None:
+    rounds = {
+        number: [
+            fixture(season, number, start + timedelta(weeks=number - 1), home, away)
+            for home, away in pairs
+        ]
+        for number, pairs in enumerate(calendar, start=1)
+        if number >= next_number
+    }
+    output_dir.mkdir(parents=True, exist_ok=True)
+    next_round = {"season": season, "round": next_number, "fixtures": rounds[next_number]}
+    remaining = {"season": season, "fixtures": [f for games in rounds.values() for f in games]}
+    for name, payload in ((NEXT_ROUND_FILE, next_round), (SEASON_FILE, remaining)):
+        (output_dir / name).write_text(json.dumps(payload, indent=1), encoding="utf-8")
 
 
 def history_results(league: League, season: int) -> pd.DataFrame:
@@ -313,11 +346,7 @@ def generate(
         for number, pairs in enumerate(calendar, start=1):
             kickoff = start + timedelta(weeks=number - 1)
             if current and number > rounds_played:
-                fixtures = [fixture(season, number, kickoff, home, away) for home, away in pairs]
-                payload = {"season": season, "round": number, "fixtures": fixtures}
-                fixtures_path = output_dir / "fixtures" / NEXT_ROUND_FILE
-                fixtures_path.parent.mkdir(parents=True, exist_ok=True)
-                fixtures_path.write_text(json.dumps(payload, indent=1), encoding="utf-8")
+                write_fixtures(output_dir / "fixtures", season, calendar, start, number)
                 break
             matches = [play(league, season, number, kickoff, home, away) for home, away in pairs]
             played += len(matches)

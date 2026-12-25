@@ -1,7 +1,7 @@
 {
   "tables": {
     "matches": {
-      "rows": 2050,
+      "rows": 2070,
       "checks": {
         "id_present": {
           "success": true,
@@ -61,12 +61,12 @@
         "one_match_per_pair_and_season": {
           "success": true,
           "critical": false,
-          "unexpected_percent": 0.976
+          "unexpected_percent": 0.966
         },
         "goal_events_match_score": {
           "success": true,
           "critical": false,
-          "unexpected_percent": 0.39
+          "unexpected_percent": 0.386
         },
         "finished": {
           "success": true,
@@ -85,8 +85,18 @@
         }
       }
     },
+    "rounds": {
+      "rows": 206,
+      "checks": {
+        "no_round_missing": {
+          "success": true,
+          "critical": true,
+          "unexpected_percent": 0.0
+        }
+      }
+    },
     "lineups": {
-      "rows": 98945,
+      "rows": 99891,
       "checks": {
         "known_types": {
           "success": true,
@@ -101,7 +111,7 @@
       }
     },
     "starters": {
-      "rows": 4100,
+      "rows": 4140,
       "checks": {
         "eleven_starters": {
           "success": true,
@@ -110,8 +120,23 @@
         }
       }
     },
+    "formations": {
+      "rows": 4140,
+      "checks": {
+        "system_readable": {
+          "success": true,
+          "critical": false,
+          "unexpected_percent": 5.797
+        },
+        "slots_complete": {
+          "success": true,
+          "critical": false,
+          "unexpected_percent": 6.184
+        }
+      }
+    },
     "events": {
-      "rows": 32879,
+      "rows": 33230,
       "checks": {
         "minute_readable": {
           "success": true,
@@ -154,6 +179,8 @@
   "failed": [],
   "warnings": [
     "events.minute_readable",
+    "formations.slots_complete",
+    "formations.system_readable",
     "matches.goal_events_match_score",
     "matches.one_match_per_pair_and_season"
   ]

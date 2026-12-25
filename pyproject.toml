@@ -30,6 +30,10 @@ dependencies = [
     "lightgbm>=4.7.0",
     "joblib>=1.6.0",
     "great-expectations>=1.25.0",
+    "sqlalchemy>=2.1.10",
+    "psycopg[binary]>=3.3.10",
+    "pulp[highs]>=4.4.0",
+    "mcp>=2.4.1",
 ]
 
 [dependency-groups]
@@ -40,20 +44,40 @@ dev = [
     "notebook",
     "pre-commit>=4.7.0",
     "pytest",
+    "pytest-cov>=7.1.0",
     "ruff",
     "goal-api>=1.0.0",
     "dvc[s3]>=3.67.1",
     "truststore>=0.10.5",
+    "pgembed>=0.2.0",
+    "httpx2>=2.18.1",
 ]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
 
 [tool.ruff]
 line-length = 99
 src = ["mister"]
-include = ["pyproject.toml", "mister/**/*.py", "tests/**/*.py", "scripts/**/*.py"]
+include = [
+    "pyproject.toml",
+    "mister/**/*.py",
+    "tests/**/*.py",
+    "scripts/**/*.py",
+    "webapp/**/*.py",
+]
 
 [tool.ruff.lint]
 extend-select = ["W", "I", "B", "UP", "SIM", "N", "C4", "PT", "RUF", "PERF"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["mister"]
+known-first-party = ["mister", "webapp"]
 force-sort-within-sections = true
+
+[tool.coverage.run]
+source = ["mister", "webapp"]
+branch = true
+relative_files = true
+
+[tool.coverage.report]
+skip_empty = true

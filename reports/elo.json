@@ -1,6 +1,6 @@
 {
-  "matches": 2040,
-  "brier": 0.14794,
-  "brier_constant": 0.18196,
-  "brier_skill": 0.18694
+  "matches": 2060,
+  "brier": 0.14836,
+  "brier_constant": 0.18213,
+  "brier_skill": 0.18541
 }

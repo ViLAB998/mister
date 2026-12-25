@@ -21,14 +21,17 @@ def goals_conceded(predictions: pd.DataFrame) -> pd.Series:
     return pd.Series(scored.reindex(keys).fillna(0).to_numpy(), index=predictions.index)
 
 
-def score(predictions: pd.DataFrame, engine: ScoreEngine) -> pd.DataFrame:
-    scores = predictions.assign(exp_goals_conceded=goals_conceded(predictions))
+def score(predictions: pd.DataFrame, roles: pd.DataFrame, engine: ScoreEngine) -> pd.DataFrame:
+    scores = predictions.assign(exp_goals_conceded=goals_conceded(predictions)).merge(
+        roles[["player_key", "role"]], on="player_key", how="left"
+    )
+    scores["role"] = scores["role"].astype(object).where(scores["role"].notna(), None)
     forecasts = [
         Forecast(**row._asdict()) for row in scores[FORECAST_COLUMNS].itertuples(index=False)
     ]
-    scores["exp_points"] = [engine.expected_points(f, Role.FORWARD) for f in forecasts]
-    scores["exp_points_goalkeeper"] = [
-        engine.expected_points(f, Role.GOALKEEPER) for f in forecasts
+    scores["exp_points"] = [
+        engine.expected_points(forecast, Role(role) if role else None)
+        for forecast, role in zip(forecasts, scores["role"], strict=True)
     ]
     return scores.sort_values("exp_points", ascending=False, ignore_index=True)
 
@@ -45,6 +48,10 @@ def summary(scores: pd.DataFrame, rules: ScoringRules) -> dict:
         ),
         "max_exp_points": round(float(scores["exp_points"].max()), 3),
         "mean_exp_goals_conceded": round(float(per_team.mean()), 3),
+        "roles": {
+            **{role.value: int((scores["role"] == role.value).sum()) for role in Role},
+            "unknown": int(scores["role"].isna().sum()),
+        },
     }
 
 
@@ -58,12 +65,13 @@ def load_rules(path: Path) -> ScoringRules:
 @app.command()
 def main(
     input_path: Path = PROCESSED_DATA_DIR / "predictions.parquet",
+    roles_path: Path = PROCESSED_DATA_DIR / "roles.parquet",
     params_path: Path = PROJ_ROOT / "params.yaml",
     output_path: Path = PROCESSED_DATA_DIR / "scores.parquet",
     report_path: Path = REPORTS_DIR / "scores.json",
 ) -> None:
     rules = load_rules(params_path)
-    scores = score(pd.read_parquet(input_path), ScoreEngine(rules))
+    scores = score(pd.read_parquet(input_path), pd.read_parquet(roles_path), ScoreEngine(rules))
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     scores.to_parquet(output_path, index=False)

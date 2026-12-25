@@ -1,12 +1,13 @@
 {
-  "appearances": 94563,
+  "appearances": 95509,
   "assists_with_unknown_player": 2,
   "cards_to_coaches": 186,
-  "cards_with_unknown_player": 149,
+  "cards_with_unknown_player": 156,
   "duplicate_matches_removed": 10,
   "goals_with_unknown_scorer": 27,
-  "matches": 2040,
-  "raw_matches": 2050,
+  "matches": 2060,
+  "raw_matches": 2070,
   "score_mismatches_flagged": 6,
-  "substitutions_dropped": 59
+  "starters_without_slot": 2728,
+  "substitutions_dropped": 62
 }

@@ -2,6 +2,235 @@
 
 Each entry records a decision, why it was taken and what it changes. Newest first.
 
+## 2026-12-25 · Code quality with SonarQube Cloud and test coverage
+ 
+**Context.** Ruff checks style and lint, and the tests check behaviour, but nothing measured how much of the code the tests run, nor looked for bugs, duplications and security hotspots across the code base. The repository is public.
+ 
+**Decision.**
+ 
+- Tests in CI run with `pytest-cov`, on `mister` and `webapp`, branches included, and write `coverage.xml` with relative paths.
+- SonarQube Cloud, free for public projects, analyses the code in the same CI job, after the tests, with the coverage report; it decorates pull requests with the quality gate. The analysis runs in CI rather than as Automatic Analysis, which cannot read the coverage.
+- `sonar-project.properties` declares the sources (`mister`, `webapp`), the tests and the vendored libraries left out. The quality gate starts from the default one (Sonar way) and is tightened after the first analyses.
+- Without the `SONAR_TOKEN` secret the step is skipped, so a fork or a missing secret does not break the build.
+ 
+**Result** (first local run): 338 tests, 96% of the statements and branches of `mister` and `webapp`. The least covered modules are `dataset.py` (69%: the download commands call the live sources, tested through their pure helpers) and `plots.py` (0%: the empty module of the project template).
+ 
+**Alternatives considered.** GitHub CodeQL: free on public repositories and with no external account, but it covers security only, without code smells, duplications or coverage. SonarQube Server: the same analysis, but a server to host.
+ 
+**Consequences.** The CI job takes about a minute longer. A failed quality gate is shown on the pull request but does not block it: merging stays a decision of the reviewer.
+
+
+## 2026-12-25 · Checking the predictions round by round
+ 
+**Context.** The walk-forward evaluation scores the models season by season, with the metrics of the models (Brier score, Poisson deviance). It does not say whether the advice of the current season is good in fantasy terms: whether the players Mister expects to score most do score most. The models in use were trained up to round 15 and had never seen round 16, which is the kind of check the user asked for, but it should hold for every round and keep holding as the season goes on.
+ 
+**Decision.**
+ 
+- A `backtest` stage, after `ablation`: for every round of the current season, the model chosen by the evaluation for each target is trained on the earlier rounds only (earlier seasons included) and predicts that round. The point-in-time features already describe each player before the match, so the only thing to keep out is the later rounds, and a test checks that removing them does not change the predictions.
+- What happened is scored with the same league rules as the predictions: base vote 6 for playing, bonuses and penalties, goals conceded and clean sheet for goalkeepers (`ScoreEngine.points`). The vote of the newspapers is not modelled, so it is not in the check either.
+- Metrics per round, in the domain (`mister/domain/checks.py`): share of players whose taking the field was predicted right (chance at least 50%), Brier score of the chance of playing, expected against scored goals, mean points of Mister's top 10 against those of the top 10 by recent form (the mean of the last 5 matches, the baseline of the requirements), of the best 10 of the round and of a random roster player, mean absolute error and rank (Spearman) correlation between expected and scored points.
+- The check of a round uses the predictions published before it when there are any (source `live`, the predictions a user saw), and those of the backtest otherwise (`walk-forward`). The publish stage keeps the backtest rows in a `walk_forward` table, replaced for the season at every run; the prediction runs already kept every round.
+- A `CheckRepository` port with a Parquet and a PostgreSQL adapter, two use cases, `GET /checks`, `GET /checks/{round_number}`, `GET /checks/latest`, two MCP tools and a Check page in the web app.
+ 
+**Alternatives considered.** Comparing only the published predictions with the outcomes: honest but empty until the next rounds are played, and it would lose the rounds before the database existed. Using the models in use on past rounds: they were trained on those rounds, so the check would look better than reality. Retraining only at the last round: cheaper, but a single round is too noisy to judge.
+ 
+**Consequences.**
+ 
+- The backtest trains three LightGBM models and two simple ones per round: about 16 trainings at round 16, 38 at the end of the season, a few minutes on a laptop. If it becomes too slow, rounds already checked can be cached, since their training data does not change.
+- Roles come from the latest `roles` stage, also for past rounds: a player who changed role is scored with the new one. The roles do not enter the models, only the points.
+- The top 10 is computed among all roster players of the round, as a user would pick: a player who then does not play scores 0.
+- The first run on the real data checked rounds 1 to 14 and 16: round 15 had never been downloaded, and nothing had noticed. The `validate` stage now lists every round of each season up to the last one downloaded, and a missing round is a critical expectation (`rounds.no_round_missing`): the pipeline stops instead of training and predicting with a hole in the recent form.
+
+## 2026-12-25 · Checking the predictions round by round
+ 
+**Context.** The walk-forward evaluation scores the models season by season, with the metrics of the models (Brier score, Poisson deviance). It does not say whether the advice of the current season is good in fantasy terms: whether the players Mister expects to score most do score most. The models in use were trained up to round 15 and had never seen round 16, which is the kind of check the user asked for, but it should hold for every round and keep holding as the season goes on.
+ 
+**Decision.**
+ 
+- A `backtest` stage, after `ablation`: for every round of the current season, the model chosen by the evaluation for each target is trained on the earlier rounds only (earlier seasons included) and predicts that round. The point-in-time features already describe each player before the match, so the only thing to keep out is the later rounds, and a test checks that removing them does not change the predictions.
+- What happened is scored with the same league rules as the predictions: base vote 6 for playing, bonuses and penalties, goals conceded and clean sheet for goalkeepers (`ScoreEngine.points`). The vote of the newspapers is not modelled, so it is not in the check either.
+- Metrics per round, in the domain (`mister/domain/checks.py`): share of players whose taking the field was predicted right (chance at least 50%), Brier score of the chance of playing, expected against scored goals, mean points of Mister's top 10 against those of the top 10 by recent form (the mean of the last 5 matches, the baseline of the requirements), of the best 10 of the round and of a random roster player, mean absolute error and rank (Spearman) correlation between expected and scored points.
+- The check of a round uses the predictions published before it when there are any (source `live`, the predictions a user saw), and those of the backtest otherwise (`walk-forward`). The publish stage keeps the backtest rows in a `walk_forward` table, replaced for the season at every run; the prediction runs already kept every round.
+- A `CheckRepository` port with a Parquet and a PostgreSQL adapter, two use cases, `GET /checks`, `GET /checks/{round_number}`, `GET /checks/latest`, two MCP tools and a Check page in the web app.
+ 
+**Alternatives considered.** Comparing only the published predictions with the outcomes: honest but empty until the next rounds are played, and it would lose the rounds before the database existed. Using the models in use on past rounds: they were trained on those rounds, so the check would look better than reality. Retraining only at the last round: cheaper, but a single round is too noisy to judge.
+ 
+**Consequences.**
+ 
+- The backtest trains three LightGBM models and two simple ones per round: about 16 trainings at round 16, 38 at the end of the season, a few minutes on a laptop. If it becomes too slow, rounds already checked can be cached, since their training data does not change.
+- Roles come from the latest `roles` stage, also for past rounds: a player who changed role is scored with the new one. The roles do not enter the models, only the points.
+- The top 10 is computed among all roster players of the round, as a user would pick: a player who then does not play scores 0.
+
+## 2026-12-23 · Web app: a temporary single page outside the package
+ 
+**Context.** Fantasy managers need a graphical interface to the predictions, the lineup and the auction. Issue #44 planned a Gradio interface, but Gradio Spaces on Hugging Face are no longer free, and Gradio gives the look of a demo rather than of a web app. The interface is meant for the exam and may be replaced, so it must be easy to remove.
+ 
+**Decision.**
+ 
+- A single-page app in plain JavaScript modules, with Preact and htm for the components, and no build step: `index.html`, `app.js` and `style.css` in `webapp/static/`.
+- The web app lives in `webapp/`, at the root of the repository and outside the `mister` package and its hexagonal layers. `webapp/main.py` builds the API with `mister.adapters.inbound.main:create` and adds the page at `/` and its files at `/static`, ahead of the MCP server mounted at the root. Nothing in `mister` imports `webapp`: deleting the folder and `tests/test_webapp.py` removes the web app and leaves the API and the MCP server as they are.
+- Preact (11.3) and htm (3.1) are vendored, 17 KB in all, with their licenses, and mapped in an import map: no CDN at run time and no Node.js toolchain to install.
+- The app is a client of the REST API like any other: it calls the same endpoints, so a single process serves web app, REST API and MCP server, with no CORS.
+- Pages for the next round, the season, the lineup, the auction and the models. The roster, the league settings and the players of other teams stay in the browser's local storage, in line with the decision of 7 December not to store users' rosters.
+- Python tests check that the page, the scripts and the vendored modules are served with the right types, that every module imported is mapped, that the endpoints the app calls exist, that the API and the MCP server still answer and that the API alone serves no page. The pages were checked in a headless browser through the lineup and the auction.
+ 
+**Alternatives considered.** The page inside the inbound adapters of `mister`: one command fewer, but the hexagon would carry a temporary piece. Gradio mounted in the API: quickest, but its free hosting is gone and its widgets fit a demo. A React and TypeScript app built with Vite and hosted on a static host: the natural next step if the interface grows, at the cost of a Node.js toolchain, a second deployment and CORS.
+ 
+**Consequences.** Two entry points: `mister.adapters.inbound.main:create` for the API and MCP server, `webapp.main:create` for the same plus the page. The JavaScript has no unit tests of its own; a move to a built SPA would add them.
+
+## 2026-12-23 · Clean sheet bonus and target team valued by its best eleven
+ 
+**Context.** The check of the MCP server on the data of round 17 showed two gaps. Goalkeepers only lost points for the goals conceded, while most leagues also give a bonus when they keep a clean sheet. And the target team bought the three best goalkeepers at 21 credits each, though only one plays each round: the auction maximised the points of all 25 players as if all of them played.
+ 
+**Decision.**
+ 
+- A `clean_sheet` rule (default +1, `params.yaml`): a goalkeeper who plays and concedes no goal gets the bonus. With the goals conceded as a Poisson count, the chance of a clean sheet is `exp(-expected goals conceded)`, so the expected bonus of a match is chance of playing × that chance × bonus.
+- Season totals become their own type, `SeasonTotals`, with the expected clean sheets summed match by match, and the ScoreEngine gives the season points from them (`season_points`). Before, the season totals reused the match forecast, with appearances in place of a probability.
+- The target team is valued as a fantasy manager uses it: the points of the best eleven in an allowed formation, plus a share of the points of the bench (`bench_weight`, default 0.15, for the rounds a starter misses). The integer program gets one more binary variable per player, starter, at most when bought, and the formation constraints of the lineup. Players kept at the January auction are forced in at no cost.
+- The advice returns the formation, the starters and the points of the bench, and marks each purchase as starter or not.
+ 
+**Alternatives considered.** Capping the goalkeepers bought at a high price: a rule for one role, while the bench problem touches every role.
+ 
+**Consequences.** The target team spends on one goalkeeper and buys two cheap ones, and moves credits from the bench to the eleven. The integer program has about 900 binary variables on the real market and solves in about 0.2 seconds. The `projections` table has a new column: the development database needs `drop table mister.projections` before the next `publish`.
+
+## 2026-12-23 · MCP server mounted in the API
+ 
+**Context.** Mister must be usable by an AI assistant, which asks in plain language for a lineup or auction advice and needs tools it can call. The use cases already exist behind inbound ports; the question is how to expose them.
+ 
+**Decision.**
+ 
+- An MCP server built with the official Python SDK (`mcp` 2.x, `MCPServer`), in a new inbound adapter, `mcp_server.py`, next to the REST API. One tool per use case, each with a description written for the model and a read-only annotation; the arguments and results reuse the Pydantic schemas of the API, so the two adapters validate in the same way.
+- The server is mounted in the FastAPI app at `/mcp` with the Streamable HTTP transport, and the app's lifespan runs its session manager: one process and one port serve REST and MCP.
+- The composition root builds the use cases once, in a `UseCases` bundle, and gives the same bundle to the API and to the MCP server.
+- Application errors become tool errors with a readable message and the player keys involved; data not yet available is a tool error too, instead of a crash.
+- Tests call every tool through an in-process MCP client and check the HTTP endpoint with an `initialize` request.
+ 
+**Alternatives considered.** A library that turns the FastAPI endpoints into tools automatically: quicker, but the tools would inherit names and descriptions written for HTTP, not for a model. A separate MCP process over stdio: one more thing to run and deploy, with the same use cases.
+ 
+**Consequences.**
+ 
+- The tools are read-only: nothing an assistant does changes the data.
+
+## 2026-12-23 · Auction prices, target team and cheaper similar players
+ 
+**Context.** Fantasy leagues buy players at an auction at the start of the season and again in January. Mister must say what each player is worth, which team to aim for with the credits available, what to bid, and which cheaper players look alike. The decision of 7 December rules out prices from outside sources: the value comes from our expected points.
+ 
+**Decision.**
+ 
+- League settings in every request: teams, credits, quotas per role and the share of the credits spent on each role (default 10 teams, 500 credits, 3 P, 8 D, 8 C, 6 A, budgets 8%, 17%, 30%, 45%, minimum price 1).
+- Fair price, value over replacement: the expected points of the rest of the season, minus those of the first player of the same role left unsold when every team fills its quota. The budget of each role, above the minimum price of its places, is shared among its players in proportion to this surplus, so the players that will be bought cost exactly the credits of the league.
+- Budgets per role, because a single budget priced a starting goalkeeper close to the best forward (Maignan 52 credits, Thuram 61 on the data of round 17): ten teams buy 30 goalkeepers but Serie A has 20 starters, so the replacement goalkeeper scores almost nothing and every starter shows a large surplus. Real auctions spend little on goalkeepers and most on forwards, and the shares follow that habit.
+- Price range: the fair price of the expected points minus and plus their standard deviation, estimated from the season totals (appearances as a binomial, goals, assists, cards and goals conceded as Poisson counts). Below `low` the player is a bargain; above `high` paying more is not worth it.
+- Target team: an integer program, solved with PuLP and HiGHS like the lineup, chooses the players for the open places of each role that maximise the expected points with total fair price within the credits. Players kept (January auction) fill their places, players of other teams are out of the market. Each purchase comes with the best alternatives of the same role that cost at most its `high`.
+- Similar players: the profile per match (share of matches played, goals, assists, cards per appearance, goals conceded) standardised within the role; the closest players with a lower fair price, with similarity 1 / (1 + distance).
+- Players without a role cannot be priced: they are left out of the market and named in the errors.
+ 
+**Alternatives considered.** A price range around the fair price by a fixed percentage: arbitrary, while the deviation of the expected points widens the range for the players whose output is less certain. A willingness to pay from solving the target team again with each player forced in: exact, but one integer program per player and price.
+ 
+**Consequences.** The fixed base vote gives about 120 points to any regular starter over 20 matches, so the differences between players come mostly from goals, assists and cards, and prices within a role stay closer than at a real auction. Prices inherit the limits of the projection: today's form, no injuries or transfers ahead, players new to Serie A undervalued. Real auctions often push the stars above value over replacement; the `high` price is the guide to how far to follow.
+
+## 2026-12-23 · Auction prices, target team and cheaper similar players
+ 
+**Context.** Fantasy leagues buy players at an auction at the start of the season and again in January. Mister must say what each player is worth, which team to aim for with the credits available, what to bid, and which cheaper players look alike. The decision of 7 December rules out prices from outside sources: the value comes from our expected points.
+ 
+**Decision.**
+ 
+- League settings in every request: teams, credits, quotas per role (default 10 teams, 500 credits, 3 P, 8 D, 8 C, 6 A, minimum price 1).
+- Fair price, value over replacement: the expected points of the rest of the season, minus those of the first player of the same role left unsold when every team fills its quota. The credits above the minimum price of every roster place are shared in proportion to this surplus, so the players that will be bought cost exactly the credits of the league.
+- Price range: the fair price of the expected points minus and plus their standard deviation, estimated from the season totals (appearances as a binomial, goals, assists, cards and goals conceded as Poisson counts). Below `low` the player is a bargain; above `high` paying more is not worth it.
+- Target team: an integer program, solved with PuLP and HiGHS like the lineup, chooses the players for the open places of each role that maximise the expected points with total fair price within the credits. Players kept (January auction) fill their places, players of other teams are out of the market. Each purchase comes with the best alternatives of the same role that cost at most its `high`.
+- Similar players: the profile per match (share of matches played, goals, assists, cards per appearance, goals conceded) standardised within the role; the closest players with a lower fair price, with similarity 1 / (1 + distance).
+- Players without a role cannot be priced: they are left out of the market and named in the errors.
+ 
+**Alternatives considered.** A price range around the fair price by a fixed percentage: arbitrary, while the deviation of the expected points widens the range for the players whose output is less certain. A willingness to pay from solving the target team again with each player forced in: exact, but one integer program per player and price.
+ 
+**Consequences.** Prices inherit the limits of the projection: today's form, no injuries or transfers ahead, players new to Serie A undervalued. Real auctions often push the stars above value over replacement; the `high` price is the guide to how far to follow.
+ 
+## 2026-12-23 · Expected points over the rest of the season
+ 
+**Context.** An auction buys players for the whole season, or for its second half at the January auction, so the value of a player is his expected fantasy points over the matches left, not over the next round alone.
+ 
+**Decision.**
+ 
+- `dataset fixtures` also saves every fixture not played yet (`season.json`). The season calendar already downloaded for the next round has teams, round and kickoff of every match, so it costs no further request.
+- A `project` stage, after `score`, builds one row per roster player and remaining match of his team. The player features (form, minutes, season and career rates) are those of the next round, frozen; the match features (home, Elo of team and opponent with the expected result, recent goals of team and opponent, start of season) are those of each match, with the current ratings. The champion models predict every row, and the expected points use the player's role.
+- Per player the stage keeps the sums over the remaining matches (appearances, goals, assists, cards, goals conceded while playing), so the ScoreEngine gives the season points from them with any league rules: the points are linear in these totals, and the goals conceded of a goalkeeper are kept as conceded while playing divided by appearances.
+- The projection is published with each run, in a `projections` table, and served by `GET /projections`, ranked by expected points. `RoundQuery` becomes `PlayerQuery`, since it now filters the season too.
+- Tests check that the rows of the next round are exactly the rows of `predict`, and that the season totals give back the sum of the points of every match.
+ 
+**Alternatives considered.** Rolling the player features forward match by match: the models would read the unplayed matches as absences, and the chance of playing would fade over the season. Multiplying the points of the next round by the matches left: it ignores the opponents and the home matches still to play.
+ 
+**Consequences.**
+ 
+- The projection keeps today's form for the whole season: it sees neither injuries nor transfers ahead, and players new to Serie A, with no history, are undervalued.
+- About 11,000 rows at the January auction (600 players, 19 matches), predicted in a few seconds.
+
+## 2026-12-23 · Best lineup as an integer program with PuLP and HiGHS
+ 
+**Context.** Given the roster of a fantasy team, Mister must choose the eleven starters with the highest expected points in an allowed formation. Rosters are not stored, so the user sends the roster with every request.
+ 
+**Decision.**
+ 
+- Request: the roster as player keys; optionally roles that replace ours, the allowed formations (default the seven of classic fantasy football: 3-4-3, 3-5-2, 4-3-3, 4-4-2, 4-5-1, 5-3-2, 5-4-1), players that must start (`locked`) or must not play (`excluded`), and the most starters from one team.
+- Model: a binary variable per player and per formation; exactly one formation; for each role, the players picked equal the slots of the chosen formation; locked players are picked; the starters of each team stay under the cap. The objective is the sum of the expected points, computed with each player's role.
+- PuLP 4 models the problem and HiGHS solves it (`pulp[highs]`): PuLP 4 ships without a solver, and HiGHS is open source with wheels for Windows, Linux and macOS.
+- The solver sits behind an outbound port, `LineupSolver`; the `BuildLineup` use case checks the request, applies the roles given by the user, computes the expected points, and orders starters and bench by role and expected points.
+- Requests that cannot be answered get a 422 naming the players involved: no prediction for the next round, not in the roster, both locked and excluded, no role, or no allowed formation that can be filled.
+ 
+**Alternatives considered.** Taking the best players of each role for every formation is exact as long as the only constraint is the formation, and stops being so with locked players and a cap per team, or with later constraints such as players of the same match. The integer program keeps one model for every constraint. The tests compare it with an exhaustive search on small random rosters.
+ 
+**Consequences.** A lineup takes a few milliseconds. A new constraint is one more line in the model. The bench is ordered by role and expected points, not optimised for substitutions.
+ 
+## 2026-12-21 · Use cases as inbound ports
+ 
+**Context.** The application layer had only outbound ports (`ForecastRepository`, `ModelCatalog`); the API built and called two concrete services. The next features (lineup, auction, similar players) each add an operation, and the API should not depend on how any of them is implemented.
+ 
+**Decision.**
+ 
+- `mister/application/ports/inbound.py`: one abstract use case per operation, each with a single `execute` method, `RankNextRound`, `GetPlayerForecast` and `ListChampionModels`, with their input and output types (`RoundQuery`, `PlayerPoints`, `RoundPoints`).
+- `mister/application/ports/outbound.py`: the existing repository ports.
+- `mister/application/use_cases/`: the services that implement the use cases on top of the outbound ports and the ScoreEngine.
+- `mister/application/errors.py`: `DataUnavailableError` and `PlayerNotFoundError`, shared by use cases and adapters.
+- `create_app` receives the use cases; `main.py` is the composition root that builds adapters, use cases and API.
+ 
+**Consequences.** The API only turns HTTP parameters into a query and the answer into JSON; a test checks it against a stub use case. Each new feature adds a use case next to the others, without touching the existing ones.
+
+## 2026-12-21 · PostgreSQL on Neon, embedded PostgreSQL for tests
+ 
+**Context.** The decision of 7 December puts operational data in PostgreSQL and has the API only read predictions computed in batch. The first endpoints still read the pipeline files.
+ 
+**Decision.**
+ 
+- Hosting: Neon (Lakebase Postgres), free plan, region Europe (Frankfurt), chosen over Supabase and Aiven because an idle database scales to zero and wakes on the next query instead of being paused. Two branches of one project: `main` for production, `test` for development. Each environment reads a single `DATABASE_URL`.
+- Tables: `teams`, `players` (latest team), `prediction_runs` (season, round, creation time), `predictions` (one row per player and run) and `run_models` (the champion of each target used in the run). SQLAlchemy Core defines them and writes the queries.
+- A `publish` DVC stage, after `score`, writes a new run in one transaction: teams and players are upserted, the predictions and models of the run are inserted. Earlier runs are kept, so the history of predictions stays available for monitoring.
+- `PostgresForecastRepository` and `PostgresModelCatalog` implement the existing ports and serve the latest run. `main.py` uses them when `DATABASE_URL` is set, and the files otherwise; services and API are unchanged.
+- Tests start an embedded PostgreSQL 17 (`pgembed`, binaries in the pip package, no Docker) once per session, in a fixed folder of the system temporary directory, and each test works in its own schema, created and dropped around it. They never read `DATABASE_URL`, so they cannot reach Neon, and CI runs them the same way.
+ 
+**Alternatives considered.** SQLite in memory for tests, like H2 in Java: discarded because it is a different database (no schemas, different time zones and upserts), so a test could pass on it and fail on PostgreSQL. Testcontainers: discarded because it needs Docker.
+ 
+**Consequences.**
+ 
+- The first test run on a machine takes about 12 seconds to initialise PostgreSQL; later runs reuse the folder.
+- The pipeline needs `DATABASE_URL` to publish; the earlier stages do not.
+- Every publication adds about 600 prediction rows; a season stays far below the 1 GB of the free plan.
+
+## 2026-12-21 · Application core and first endpoints
+ 
+**Context.** The pipeline writes the predictions of the next round to files; the application must serve them, and later the lineup and auction advice, without depending on how or where they are stored.
+ 
+**Decision.**
+ 
+- Domain (`mister/domain`): plain data classes for a player's forecast, a round and a model in use, next to the ScoreEngine. No framework and no storage code.
+- Application (`mister/application`): two ports as abstract base classes, `ForecastRepository` (the forecasts of the next round) and `ModelCatalog` (the models in use), and two services. The prediction service computes the expected points with the ScoreEngine, ranks the players, and filters them by team and by part of the name, ignoring case and accents. Missing data is a `DataUnavailableError`, an unknown player a `PlayerNotFoundError`.
+- Outbound adapters: a Parquet repository over `data/processed/scores.parquet` and a catalog over `reports/train.json`. The catalog reads the training report rather than the MLflow registry, because the report travels with the code and the registry is local to the machine that trained.
+- Inbound adapter: FastAPI, built by `create_app` from the two ports, with the adapters wired in one place (`mister/adapters/inbound/main.py`). Endpoints: `/health`, `/predictions` (filters `team`, `player`, `limit`), `/predictions/{player_key}`, `/models`. Missing data answers 503, an unknown player 404.
+ 
+**Consequences.**
+ 
+- Services and API are tested with in-memory fakes of the ports, the adapters on the outputs of the synthetic pipeline.
+- The Parquet repository is temporary: the PostgreSQL adapter replaces it in `main.py` only, as decided on 7 December.
+
 ## 2026-12-19 · Validation of the raw data with Great Expectations
  
 **Context.** The cleaning stage tolerates and counts many anomalies of the GOAL API data (repeated goals, duplicate matches, unknown scorers), but it would also accept data broken in ways that make every later result wrong, such as a team playing itself, an unreadable date or an impossible score, without stopping.

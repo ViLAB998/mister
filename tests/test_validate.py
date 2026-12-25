@@ -1,15 +1,18 @@
 import json
 import shutil
 
+import pandas as pd
 import pytest
 import typer
 
 from mister.validate import (
     checks,
     events_table,
+    formations_table,
     lineups_table,
     main,
     matches_table,
+    rounds_table,
     starters_table,
     tables,
     validate,
@@ -87,6 +90,7 @@ def test_rare_anomalies_are_warnings(raw, tmp_path):
 
     assert report["failed"] == []
     assert report["warnings"] == [
+        "formations.slots_complete",
         "matches.id_unique",
         "matches.one_match_per_pair_and_season",
         "starters.eleven_starters",
@@ -103,6 +107,17 @@ def test_a_score_that_disagrees_with_the_goals_is_a_warning(raw, tmp_path):
 
     assert report["failed"] == []
     assert report["warnings"] == ["matches.goal_events_match_score"]
+
+
+def test_an_unreadable_system_is_a_warning(raw, tmp_path):
+    def no_system(matches):
+        matches[0]["homeTeamSystem"] = "4-4-3"
+
+    edit_first_match(raw, no_system)
+    report = run(raw, tmp_path)
+
+    assert report["failed"] == []
+    assert report["warnings"] == ["formations.system_readable"]
 
 
 def test_too_many_anomalies_are_still_only_warnings(raw):
@@ -146,6 +161,29 @@ def test_tables_flatten_the_raw_matches():
     assert matches_table(raw)["away_goals"].isna().all()
     starters = starters_table(lineups_table(raw)).set_index("side")["starters"]
     assert starters.to_dict() == {"home": 1, "away": 0}
+    formations = formations_table(raw, lineups_table(raw)).set_index("side")
+    assert not formations["system_readable"].any()
+    assert not formations["slots_complete"].any()
     events = events_table(raw)
     assert events["kind"].tolist() == ["goal", "card", "substitution"]
     assert events["minute"].tolist()[:2] == [45, 90]
+
+
+def test_a_round_missing_in_the_middle_stops_the_pipeline(raw, tmp_path):
+    rounds = sorted((raw / "goal_api").glob("*/round_03.json"))
+    rounds[-1].unlink()
+
+    with pytest.raises(typer.Exit):
+        run(raw, tmp_path)
+    report = json.loads((tmp_path / "validation.json").read_text(encoding="utf-8"))
+    assert report["failed"] == ["rounds.no_round_missing"]
+
+
+def test_rounds_list_every_round_up_to_the_last_downloaded():
+    matches = pd.DataFrame({"season": [2026, 2026, 2026, 2025], "round": [1, 2, 4, 2]})
+    rounds = rounds_table(matches)
+
+    current = rounds[rounds["season"] == 2026]
+    assert current["round"].tolist() == [1, 2, 3, 4]
+    assert current["downloaded"].tolist() == [True, True, False, True]
+    assert rounds[rounds["season"] == 2025]["downloaded"].tolist() == [False, True]
