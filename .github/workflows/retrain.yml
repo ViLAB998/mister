@@ -91,6 +91,7 @@ jobs:
             --body "Scheduled retraining (run ${GITHUB_RUN_ID}): new rounds downloaded, pipeline run, data pushed to the DVC remote and predictions for round ${round} published to the production database. This pull request records the new data versions and reports. Monitoring: $(jq '.alerts | length' reports/monitoring.json) alerts, see reports/monitoring.json and reports/figures/monitoring.png.")
           echo "url=$url" >> "$GITHUB_OUTPUT"
           gh workflow run ci.yml --ref "$branch"
+          gh pr merge "$url" --auto --squash --delete-branch
       - name: Open an issue for the monitoring alerts
         if: steps.download.outputs.new == 'true' || inputs.force
         run: |

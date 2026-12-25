@@ -285,7 +285,7 @@ The free service sleeps after 15 minutes without traffic: the first request afte
 1. pulls the raw data from the DVC remote;
 2. downloads the rounds completed since the last run; if there is none, it stops there;
 3. downloads the fixtures, runs `dvc repro` (retraining, backtest, predictions, publish to the production database) and pushes the new data to the remote;
-4. opens a pull request to `main` with the new `dvc.lock`, `.dvc` files and reports, and starts the CI on it;
+4. opens a pull request to `main` with the new `dvc.lock`, `.dvc` files and reports, starts the CI on it and turns on auto-merge: the pull request is merged when the CI passes, and stays open for review when it fails;
 5. if the `monitor` stage raised alerts, opens an issue that lists them and links the pull request.
 
 The site reads the new predictions from the database as soon as the publish stage ends; the pull request records the versions that produced them.
@@ -296,7 +296,8 @@ Set up once:
 
 1. In Neon, create a database `mlflow` on both the `test` and the `mister-production` branch (Databases, New database). Copy each connection string from the direct host, not the pooled one, and change the scheme from `postgresql://` to `postgresql+psycopg://`: the `test` one goes in `.env`, the `mister-production` one in the secret below.
 2. In GitHub, Settings, Environments, `production`, add the environment secrets `GOAL_API_KEY`, `DATABASE_URL` (the `neondb` database of the `mister-production` branch), `MLFLOW_TRACKING_URI` (the `mlflow` database), `B2_KEY_ID` and `B2_APPLICATION_KEY` (a B2 application key that can read and write the bucket).
-3. Run the workflow once with *force*: the first training registers version 1 of every model and promotes it to champion.
+3. In GitHub, Settings: set `main` as default branch (scheduled workflows run from it only); in Actions, General, choose *Read and write permissions* and allow GitHub Actions to create pull requests; in General, Pull Requests, allow auto-merge; in Rules, add a ruleset on `main` that requires the status checks `checks` and `image`. Auto-merge is turned on by the workflow for its own pull requests only; the others are merged by hand as before.
+4. Run the workflow once with *force*: the first training registers version 1 of every model and promotes it to champion.
 
 ## Monitor the models
 
