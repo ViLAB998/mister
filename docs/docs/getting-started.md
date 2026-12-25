@@ -105,11 +105,12 @@ DVC runs only the stages whose code or input data changed since the last run, an
 | `features` | `player_snapshots`, `matches`, `team_elo` | `features` in `data/processed/` (snapshots plus team and opponent Elo, recent goals, calendar), `reports/features.json` |
 | `evaluate` | `features`, `params.yaml` (`evaluation`, `lightgbm`) | walk-forward scores of the baselines, the linear models and LightGBM for the five targets (plays, goals, assists, yellow and red card) in `reports/evaluation.json`; runs logged to MLflow |
 | `ablation` | `features`, `params.yaml` (`evaluation`, `lightgbm`) | change in skill of the production model of each target without each feature group in `reports/ablation.json`; runs logged to MLflow |
+| `backtest` | `features`, `matches`, `roles.parquet`, `reports/evaluation.json`, `params.yaml` (`lightgbm`, `registry`, `scoring`) | for every round of the current season, the models chosen by the evaluation trained on the earlier rounds only, their predictions for the round and what happened: `backtest.parquet` in `data/processed/` (one row per roster player: predictions, expected points, those of the recent-form baseline, outcome and scored points), `reports/backtest.json` (per round and on average: share of players whose taking the field was predicted right, expected and scored goals, mean points of the 10 players with the most expected points, of the best 10 and of a random roster player, rank correlation between expected and scored points, the same for the baseline) |
 | `train` | `features`, `reports/evaluation.json`, `params.yaml` (`lightgbm`, `registry`) | the chosen model of each target trained on every match played, in `models/`; registered in MLflow as `mister-<target>` with `champion` and `challenger` aliases; `reports/train.json` |
 | `predict` | fixtures of the next round, `matches`, `appearances`, `team_elo`, `team_ratings`, champion models | `predictions.parquet` in `data/processed/` (one row per roster player: chance of playing, expected goals and assists, chance of a yellow and a red card), `reports/predictions.json` |
 | `score` | `predictions.parquet`, `roles.parquet`, `params.yaml` (`scoring`) | `scores.parquet` in `data/processed/` (role, expected goals conceded per team, expected fantasy points for the role; players without a role are scored as outfield players), `reports/scores.json` |
 | `project` | fixtures of the rest of the season, the same inputs as `predict`, `roles.parquet`, `params.yaml` (`scoring`) | `projection.parquet` in `data/processed/` (one row per roster player: remaining matches, expected appearances, goals, assists, cards, goals conceded per appearance, clean sheets and fantasy points over the rest of the season), `reports/projection.json` |
-| `publish` | `scores.parquet`, `projection.parquet`, `reports/train.json`, `DATABASE_URL` | a new prediction run in PostgreSQL (teams, players, predictions, projection, models in use); `reports/publish.json` with the run id |
+| `publish` | `scores.parquet`, `projection.parquet`, `backtest.parquet`, `reports/train.json`, `DATABASE_URL` | a new prediction run in PostgreSQL (teams, players, predictions, projection, models in use) and the rounds checked by `backtest`, which replace those of the same season; `reports/publish.json` with the run id |
 
 `reports/cleaning.json` counts what the cleaning changed or flagged (duplicate matches, repeated goals, dropped substitutions, score mismatches); `reports/elo.json` holds the Brier score of the Elo forecasts against a constant forecast. Compare the metrics with the last committed version with:
 
@@ -157,12 +158,41 @@ The API reads the latest prediction run and its models from PostgreSQL when `DAT
 | `POST /auction/advice` | a target team for the auction: body with `league`, `credits_left` (default the credits of the league), `owned` (players kept, e.g. at the January auction), `taken` (players of other teams), `alternatives` (default 3); answers the formation and the starting eleven of the target team, its expected points and those of the bench, and the players to buy, ordered by role, each with its price range, alternatives of the same role and whether he starts, or 422 with the players that prevent it |
 | `GET /auction/similar/{player_key}` | players of the same role with a similar profile per match and a lower fair price, with their similarity; same league settings, `limit` (default 5) |
 | `GET /models` | the champion model of each target, with version, walk-forward skill and training rows |
+| `GET /checks` | every round of the current season already played, with its source and how the predictions did: share of players whose taking the field was predicted right, expected and scored goals, mean points of Mister's top 10, of the top 10 by recent form, of the best 10 and of a random roster player, rank correlation between expected and scored points |
+| `GET /checks/{round_number}`, `GET /checks/latest` | the same for one round, with every roster player's expected and scored points, ranked by expected points; 404 for a round not played |
 
-When the pipeline outputs are missing, the prediction and model endpoints answer 503.
+The source of a round is `live` when a prediction run for it was published before it was played: the check then uses those predictions, the ones a user saw. Otherwise it is `walk-forward`, the predictions of `backtest`. Without `DATABASE_URL` every round is `walk-forward`.
+
+When the pipeline outputs are missing, the prediction, model and check endpoints answer 503.
+
+## Use the web app
+
+Start the API together with the web app:
+
+```bash
+uv run uvicorn webapp.main:create --factory --reload
+```
+
+and open http://127.0.0.1:8000/. The web app is a single page served by the same process, next to the REST API and the MCP server, and calls the REST endpoints:
+
+| Page | What it does |
+| --- | --- |
+| Round | players of the next round ranked by expected points, filtered by team, name and role; Add puts a player in the roster |
+| Season | the same for the rest of the season |
+| Lineup | the roster, with a role to use instead of ours, players to lock or exclude, players kept at the auction; the best lineup for the next round with the allowed formations and the most players from one team |
+| Auction | the league settings, the target team with the credits left, the players kept and those of other teams, the fair prices and the cheaper similar players |
+| Check | how the predictions did on every round already played: the last one in detail, the season round by round, the players of a round with expected and scored points |
+| Models in use (link at the bottom) | the champion models |
+
+The page is in Italian and English: it opens in the language of the browser, and the IT/EN switch at the top keeps the choice. It adapts to phone screens: on narrow screens the less important columns are hidden and the tables scroll sideways.
+
+The roster, the league settings and the players of other teams stay in the browser (local storage): Mister does not store them. The page needs no build: Preact and htm are kept in `webapp/static/vendor/`, with their licenses.
+
+The web app is temporary and lives outside the `mister` package, in `webapp/`: `webapp/main.py` takes the API built by `mister.adapters.inbound.main:create` and adds the page at `/` and its files at `/static`. Nothing in `mister` imports it, so deleting `webapp/` and `tests/test_webapp.py` removes it.
 
 ## Use the MCP server
 
-The same service exposes an MCP server at http://127.0.0.1:8000/mcp (Streamable HTTP), with one read-only tool per use case: `next_round_predictions`, `player_forecast`, `season_projections`, `best_lineup`, `auction_prices`, `auction_advice`, `similar_players`, `champion_models`. The tools that need players take player keys, found with `next_round_predictions` or `season_projections` filtered by part of the name. Errors come back as tool errors naming the players involved.
+The same service exposes an MCP server at http://127.0.0.1:8000/mcp (Streamable HTTP), with one read-only tool per use case: `next_round_predictions`, `player_forecast`, `season_projections`, `best_lineup`, `auction_prices`, `auction_advice`, `similar_players`, `champion_models`, `prediction_checks`, `round_check`. The tools that need players take player keys, found with `next_round_predictions` or `season_projections` filtered by part of the name. Errors come back as tool errors naming the players involved.
 
 Check it with the MCP Inspector (Node.js needed), with the API running:
 

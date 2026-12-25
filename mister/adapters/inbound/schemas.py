@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field, model_validator
 from mister.application.ports.inbound import (
     AdviceQuery,
     AuctionAdvice,
+    CheckedPoints,
     LineupPoints,
     LineupQuery,
     PlayerPoints,
@@ -12,10 +13,12 @@ from mister.application.ports.inbound import (
     PriceList,
     ProjectedPoints,
     RoundPoints,
+    RoundReview,
     SeasonPoints,
     SimilarPlayer,
 )
 from mister.domain.auction import League
+from mister.domain.checks import CheckMetrics, PointsMetrics, Source
 from mister.domain.forecasts import ModelInfo
 from mister.domain.scoring import Role
 
@@ -302,3 +305,116 @@ class ChampionModel(BaseModel):
 
 class Health(BaseModel):
     status: str
+
+
+class PointsCheck(BaseModel):
+    error: float
+    rank_correlation: float
+    top_points: float
+
+    @classmethod
+    def of(cls, metrics: PointsMetrics) -> "PointsCheck":
+        return cls(
+            error=metrics.error,
+            rank_correlation=metrics.rank_correlation,
+            top_points=metrics.top_points,
+        )
+
+
+class RoundMetrics(BaseModel):
+    players: int
+    played: int
+    played_accuracy: float = Field(ge=0, le=1)
+    played_brier: float = Field(ge=0, le=1)
+    exp_goals: float
+    goals: int
+    average_points: float
+    best_points: float
+    model: PointsCheck
+    baseline: PointsCheck
+
+    @classmethod
+    def of(cls, metrics: CheckMetrics) -> "RoundMetrics":
+        return cls(
+            players=metrics.players,
+            played=metrics.played,
+            played_accuracy=metrics.played_accuracy,
+            played_brier=metrics.played_brier,
+            exp_goals=metrics.exp_goals,
+            goals=metrics.goals,
+            average_points=metrics.average_points,
+            best_points=metrics.best_points,
+            model=PointsCheck.of(metrics.model),
+            baseline=PointsCheck.of(metrics.baseline),
+        )
+
+
+class CheckedPlayerOut(BaseModel):
+    player_key: str
+    name: str
+    team: str
+    opponent: str
+    role: Role | None
+    p_played: float
+    exp_goals: float
+    exp_assists: float
+    exp_points: float
+    baseline_points: float
+    played: bool
+    goals: int
+    assists: int
+    yellow_card: bool
+    sent_off: bool
+    points: float
+
+    @classmethod
+    def of(cls, checked: CheckedPoints) -> "CheckedPlayerOut":
+        player, forecast, outcome = checked.player, checked.player.forecast, checked.player.outcome
+        return cls(
+            player_key=player.player_key,
+            name=player.name,
+            team=player.team,
+            opponent=player.opponent,
+            role=player.role,
+            p_played=forecast.p_played,
+            exp_goals=forecast.exp_goals,
+            exp_assists=forecast.exp_assists,
+            exp_points=checked.exp_points,
+            baseline_points=player.baseline_points,
+            played=outcome.played,
+            goals=outcome.goals,
+            assists=outcome.assists,
+            yellow_card=outcome.yellow_card,
+            sent_off=outcome.sent_off,
+            points=checked.points,
+        )
+
+
+class RoundCheckSummary(BaseModel):
+    season: int
+    round: int
+    source: Source
+    metrics: RoundMetrics
+
+    @classmethod
+    def of(cls, review: RoundReview) -> "RoundCheckSummary":
+        return cls(
+            season=review.season,
+            round=review.round,
+            source=review.source,
+            metrics=RoundMetrics.of(review.metrics),
+        )
+
+
+class RoundCheckDetail(RoundCheckSummary):
+    players: list[CheckedPlayerOut]
+
+    @classmethod
+    def of(cls, review: RoundReview, limit: int | None = None) -> "RoundCheckDetail":
+        return cls(
+            season=review.season,
+            round=review.round,
+            source=review.source,
+            metrics=RoundMetrics.of(review.metrics),
+            players=[CheckedPlayerOut.of(player) for player in review.players[:limit]],
+        )

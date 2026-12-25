@@ -1,4 +1,4 @@
-from fakes import MARKET, SQUAD, FakeForecasts, FakeModels, FakeProjections
+from fakes import MARKET, SQUAD, FakeChecks, FakeForecasts, FakeModels, FakeProjections
 from fastapi.testclient import TestClient
 from mcp import Client
 import pytest
@@ -15,6 +15,8 @@ TOOLS = {
     "auction_advice",
     "similar_players",
     "champion_models",
+    "prediction_checks",
+    "round_check",
 }
 
 
@@ -25,7 +27,12 @@ def anyio_backend():
 
 def server(forecasts=None, projections=None):
     return create_mcp(
-        use_cases(forecasts or FakeForecasts(), FakeModels(), projections or FakeProjections())
+        use_cases(
+            forecasts or FakeForecasts(),
+            FakeModels(),
+            projections or FakeProjections(),
+            FakeChecks(),
+        )
     )
 
 
@@ -96,7 +103,7 @@ async def test_missing_data_is_a_tool_error():
 
 
 def test_the_api_serves_mcp_at_mcp():
-    app = build_app(FakeForecasts(), FakeModels(), FakeProjections())
+    app = build_app(FakeForecasts(), FakeModels(), FakeProjections(), FakeChecks())
     initialize = {
         "jsonrpc": "2.0",
         "id": 1,
@@ -115,3 +122,22 @@ def test_the_api_serves_mcp_at_mcp():
 
     assert response.status_code == 200
     assert '"name":"Mister"' in response.text.replace(" ", "")
+
+
+@pytest.mark.anyio
+async def test_the_checks_say_how_the_predictions_did():
+    summary = await call(server(), "prediction_checks")
+    detail = await call(server(), "round_check", {"round_number": 14, "limit": 2})
+
+    rounds = summary.structured_content["result"]
+    assert [(r["round"], r["source"]) for r in rounds] == [(14, "walk-forward"), (15, "live")]
+    assert detail.structured_content["round"] == 14
+    assert len(detail.structured_content["players"]) == 2
+
+
+@pytest.mark.anyio
+async def test_a_round_not_played_is_a_tool_error():
+    result = await call(server(), "round_check", {"round_number": 30})
+
+    assert result.is_error
+    assert "No check for round 30" in result.content[0].text

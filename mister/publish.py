@@ -18,6 +18,7 @@ def main(
     projection_path: Path = PROCESSED_DATA_DIR / "projection.parquet",
     train_report_path: Path = REPORTS_DIR / "train.json",
     report_path: Path = REPORTS_DIR / "publish.json",
+    backtest_path: Path = PROCESSED_DATA_DIR / "backtest.parquet",
 ) -> None:
     url = os.getenv("DATABASE_URL")
     if not url:
@@ -31,6 +32,7 @@ def main(
         scores,
         json.loads(train_report_path.read_text(encoding="utf-8")),
         pd.read_parquet(projection_path),
+        pd.read_parquet(backtest_path) if backtest_path.exists() else None,
     )
 
     report = {

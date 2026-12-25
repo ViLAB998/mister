@@ -7,10 +7,12 @@ from sqlalchemy import func, select, text
 
 from mister import publish as publish_stage
 from mister.adapters.inbound.main import build_app
+from mister.adapters.outbound.parquet_checks import ParquetCheckRepository
 from mister.adapters.outbound.parquet_forecasts import ParquetForecastRepository
 from mister.adapters.outbound.parquet_projection import ParquetProjectionRepository
 from mister.adapters.outbound.postgres import (
     SCHEMA,
+    PostgresCheckRepository,
     PostgresForecastRepository,
     PostgresModelCatalog,
     PostgresProjectionRepository,
@@ -29,6 +31,11 @@ def outputs(pipeline):
     report = json.loads((pipeline / "reports" / "train.json").read_text(encoding="utf-8"))
     projection = pd.read_parquet(pipeline / "processed" / "projection.parquet")
     return scores, report, projection
+
+
+@pytest.fixture
+def backtest(pipeline):
+    return pd.read_parquet(pipeline / "processed" / "backtest.parquet")
 
 
 def by_key(round_forecast):
@@ -108,6 +115,7 @@ def test_the_api_serves_the_database(engine, outputs):
             PostgresForecastRepository(engine),
             PostgresModelCatalog(engine),
             PostgresProjectionRepository(engine),
+            PostgresCheckRepository(engine),
         )
     )
 
@@ -141,6 +149,7 @@ def test_the_publish_stage_writes_its_report(
         pipeline / "processed" / "projection.parquet",
         pipeline / "reports" / "train.json",
         tmp_path / "publish.json",
+        pipeline / "processed" / "backtest.parquet",
     )
 
     report = json.loads((tmp_path / "publish.json").read_text(encoding="utf-8"))
@@ -158,6 +167,7 @@ def test_the_publish_stage_writes_its_report(
             "predictions",
             "projections",
             "run_models",
+            "walk_forward",
         }
 
 
@@ -171,3 +181,49 @@ def test_the_publish_stage_needs_a_database(pipeline, tmp_path, monkeypatch):
             pipeline / "reports" / "train.json",
             tmp_path / "publish.json",
         )
+
+
+def test_without_published_predictions_every_round_is_walk_forward(
+    engine, pipeline, outputs, backtest
+):
+    publish(engine, *outputs, backtest)
+
+    stored = PostgresCheckRepository(engine).rounds()
+    files = ParquetCheckRepository(pipeline / "processed" / "backtest.parquet").rounds()
+
+    assert [check.round for check in stored] == [1, 2, 3, 4, 5, 6]
+    assert {check.source for check in stored} == {"walk-forward"}
+    assert [len(check.players) for check in stored] == [len(check.players) for check in files]
+    first = {p.player_key: p for p in stored[0].players}
+    for player in files[0].players:
+        assert first[player.player_key].outcome == player.outcome
+        assert first[player.player_key].forecast.p_played == pytest.approx(
+            player.forecast.p_played
+        )
+
+
+def test_a_round_published_before_it_was_played_is_checked_live(engine, outputs, backtest):
+    scores, report, projection = outputs
+    round_six = backtest[backtest["round"] == 6]
+    earlier = scores.drop(columns=["round", "match_id", "team_id", "opponent_id", "role"]).merge(
+        round_six[["player_key", "round", "match_id", "team_id", "opponent_id", "role"]],
+        on="player_key",
+    )
+    earlier = earlier.assign(p_played=0.5)
+    publish(engine, earlier, report, projection)
+    publish(engine, scores, report, projection, backtest)
+
+    checks = {check.round: check for check in PostgresCheckRepository(engine).rounds()}
+
+    assert checks[6].source == "live"
+    assert checks[5].source == "walk-forward"
+    assert {p.forecast.p_played for p in checks[6].players} == {0.5}
+    assert len(checks[6].players) == len(set(earlier["player_key"]))
+
+
+def test_publishing_again_replaces_the_walk_forward_rows(engine, outputs, backtest):
+    publish(engine, *outputs, backtest)
+    publish(engine, *outputs, backtest)
+
+    rows = sum(len(check.players) for check in PostgresCheckRepository(engine).rounds())
+    assert rows == len(backtest)

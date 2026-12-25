@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
 
+from mister.domain.checks import RoundCheck
 from mister.domain.forecasts import ModelInfo, RoundForecast, SeasonProjection
 from mister.domain.lineup import Candidate, Formation
 from mister.domain.scoring import Role
@@ -18,6 +19,11 @@ class ProjectionRepository(ABC):
 class ModelCatalog(ABC):
     @abstractmethod
     def champions(self) -> list[ModelInfo]: ...
+
+
+class CheckRepository(ABC):
+    @abstractmethod
+    def rounds(self) -> list[RoundCheck]: ...
 
 
 class LineupSolver(ABC):

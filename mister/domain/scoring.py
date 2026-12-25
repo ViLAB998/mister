@@ -32,6 +32,16 @@ class Forecast:
 
 
 @dataclass(frozen=True)
+class Outcome:
+    played: bool
+    goals: int
+    assists: int
+    yellow_card: bool
+    sent_off: bool
+    goals_conceded: int
+
+
+@dataclass(frozen=True)
 class SeasonTotals:
     exp_appearances: float
     exp_goals: float
@@ -60,6 +70,22 @@ class ScoreEngine:
                 forecast.exp_goals_conceded * rules.goal_conceded
                 + math.exp(-forecast.exp_goals_conceded) * rules.clean_sheet
             )
+        return points
+
+    def points(self, outcome: Outcome, role: Role | None) -> float:
+        if not outcome.played:
+            return 0.0
+        rules = self.rules
+        points = (
+            rules.base_vote
+            + outcome.goals * rules.goal
+            + outcome.assists * rules.assist
+            + outcome.yellow_card * rules.yellow_card
+            + outcome.sent_off * rules.red_card
+        )
+        if role is Role.GOALKEEPER:
+            points += outcome.goals_conceded * rules.goal_conceded
+            points += rules.clean_sheet if outcome.goals_conceded == 0 else 0.0
         return points
 
     def season_points(self, totals: SeasonTotals, role: Role | None) -> float:

@@ -4,9 +4,11 @@ from fastapi import FastAPI
 
 from mister.adapters.inbound.api import create_app
 from mister.adapters.inbound.mcp_server import create_mcp
+from mister.adapters.outbound.parquet_checks import ParquetCheckRepository
 from mister.adapters.outbound.parquet_forecasts import ParquetForecastRepository
 from mister.adapters.outbound.parquet_projection import ParquetProjectionRepository
 from mister.adapters.outbound.postgres import (
+    PostgresCheckRepository,
     PostgresForecastRepository,
     PostgresModelCatalog,
     PostgresProjectionRepository,
@@ -16,6 +18,7 @@ from mister.adapters.outbound.pulp_solver import PulpAuctionSolver, PulpLineupSo
 from mister.adapters.outbound.train_report import TrainReportCatalog
 from mister.application.ports.inbound import UseCases
 from mister.application.ports.outbound import (
+    CheckRepository,
     ForecastRepository,
     ModelCatalog,
     ProjectionRepository,
@@ -25,6 +28,7 @@ from mister.application.use_cases.auction import (
     FindSimilarPlayersService,
     GetAuctionPricesService,
 )
+from mister.application.use_cases.checks import ReviewRoundService, ReviewRoundsService
 from mister.application.use_cases.lineup import BuildLineupService
 from mister.application.use_cases.models import ListChampionModelsService
 from mister.application.use_cases.predictions import (
@@ -36,7 +40,10 @@ from mister.config import PROCESSED_DATA_DIR, REPORTS_DIR
 
 
 def use_cases(
-    forecasts: ForecastRepository, models: ModelCatalog, projections: ProjectionRepository
+    forecasts: ForecastRepository,
+    models: ModelCatalog,
+    projections: ProjectionRepository,
+    checks: CheckRepository,
 ) -> UseCases:
     return UseCases(
         rank_next_round=RankNextRoundService(forecasts),
@@ -47,13 +54,18 @@ def use_cases(
         get_auction_prices=GetAuctionPricesService(projections),
         advise_auction=AdviseAuctionService(projections, PulpAuctionSolver()),
         find_similar_players=FindSimilarPlayersService(projections),
+        review_rounds=ReviewRoundsService(checks),
+        review_round=ReviewRoundService(checks),
     )
 
 
 def build_app(
-    forecasts: ForecastRepository, models: ModelCatalog, projections: ProjectionRepository
+    forecasts: ForecastRepository,
+    models: ModelCatalog,
+    projections: ProjectionRepository,
+    checks: CheckRepository,
 ) -> FastAPI:
-    wired = use_cases(forecasts, models, projections)
+    wired = use_cases(forecasts, models, projections, checks)
     return create_app(wired, create_mcp(wired))
 
 
@@ -65,9 +77,11 @@ def create() -> FastAPI:
             PostgresForecastRepository(engine),
             PostgresModelCatalog(engine),
             PostgresProjectionRepository(engine),
+            PostgresCheckRepository(engine),
         )
     return build_app(
         ParquetForecastRepository(PROCESSED_DATA_DIR / "scores.parquet"),
         TrainReportCatalog(REPORTS_DIR / "train.json"),
         ParquetProjectionRepository(PROCESSED_DATA_DIR / "projection.parquet"),
+        ParquetCheckRepository(PROCESSED_DATA_DIR / "backtest.parquet"),
     )

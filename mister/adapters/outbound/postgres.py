@@ -11,6 +11,7 @@ from sqlalchemy import (
     String,
     Table,
     create_engine,
+    delete,
     func,
     insert,
     select,
@@ -18,12 +19,15 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import insert as upsert
 
+from mister.adapters.outbound.parquet_checks import outcome, role
 from mister.application.errors import DataUnavailableError
 from mister.application.ports.outbound import (
+    CheckRepository,
     ForecastRepository,
     ModelCatalog,
     ProjectionRepository,
 )
+from mister.domain.checks import CheckedPlayer, RoundCheck, Source
 from mister.domain.forecasts import (
     SEASON_TOTALS,
     ModelInfo,
@@ -110,6 +114,28 @@ run_models = Table(
 )
 
 
+walk_forward = Table(
+    "walk_forward",
+    metadata,
+    Column("match_id", String, primary_key=True),
+    Column("player_key", String, ForeignKey("players.player_key"), primary_key=True),
+    Column("season", Integer, nullable=False),
+    Column("round", Integer, nullable=False),
+    Column("team_id", String, ForeignKey("teams.team_id"), nullable=False),
+    Column("opponent_id", String, ForeignKey("teams.team_id"), nullable=False),
+    Column("role", String(1)),
+    *(Column(name, Float, nullable=False) for name in FORECAST_COLUMNS),
+    Column("baseline_points", Float, nullable=False),
+    Column("played", Boolean, nullable=False),
+    Column("goals", Integer, nullable=False),
+    Column("assists", Integer, nullable=False),
+    Column("yellow_card", Boolean, nullable=False),
+    Column("sent_off", Boolean, nullable=False),
+    Column("goals_conceded", Integer, nullable=False),
+)
+OUTCOME_COLUMNS = ["played", "goals", "assists", "yellow_card", "sent_off", "goals_conceded"]
+
+
 def engine_for(url: str, schema: str = SCHEMA) -> Engine:
     url = url.replace("postgresql://", "postgresql+psycopg://", 1)
     return create_engine(
@@ -123,31 +149,72 @@ def create_tables(engine: Engine, schema: str = SCHEMA) -> None:
     metadata.create_all(engine)
 
 
-def publish(engine: Engine, scores: pd.DataFrame, report: dict, projection: pd.DataFrame) -> int:
+def save_teams(connection, frame: pd.DataFrame) -> None:
     team_rows = {
-        **dict(zip(scores["team_id"], scores["team"], strict=True)),
-        **dict(zip(scores["opponent_id"], scores["opponent"], strict=True)),
+        **dict(zip(frame["team_id"], frame["team"], strict=True)),
+        **dict(zip(frame["opponent_id"], frame["opponent"], strict=True)),
     }
+    statement = upsert(teams).values(
+        [{"team_id": key, "name": name} for key, name in team_rows.items()]
+    )
+    connection.execute(
+        statement.on_conflict_do_update(
+            index_elements=["team_id"], set_={"name": statement.excluded.name}
+        )
+    )
+
+
+def save_players(connection, frame: pd.DataFrame) -> None:
+    rows = frame[["player_key", "player_name", "team_id"]].drop_duplicates(
+        "player_key", keep="last"
+    )
+    statement = upsert(players).values(
+        rows.rename(columns={"player_name": "name"}).to_dict("records")
+    )
+    connection.execute(
+        statement.on_conflict_do_update(
+            index_elements=["player_key"],
+            set_={"name": statement.excluded.name, "team_id": statement.excluded.team_id},
+        )
+    )
+
+
+def save_walk_forward(connection, backtest: pd.DataFrame) -> None:
+    ordered = backtest.sort_values(["kickoff_utc", "match_id"])
+    save_teams(connection, ordered)
+    save_players(connection, ordered)
+    seasons = [int(season) for season in ordered["season"].unique()]
+    connection.execute(delete(walk_forward).where(walk_forward.c.season.in_(seasons)))
+    rows = ordered[
+        [
+            "match_id",
+            "player_key",
+            "season",
+            "round",
+            "team_id",
+            "opponent_id",
+            "role",
+            *FORECAST_COLUMNS,
+            "baseline_points",
+            *OUTCOME_COLUMNS,
+        ]
+    ]
+    rows = rows.assign(role=rows["role"].astype(object).where(rows["role"].notna(), None))
+    connection.execute(insert(walk_forward), rows.to_dict("records"))
+
+
+def publish(
+    engine: Engine,
+    scores: pd.DataFrame,
+    report: dict,
+    projection: pd.DataFrame,
+    backtest: pd.DataFrame | None = None,
+) -> int:
     with engine.begin() as connection:
-        statement = upsert(teams).values(
-            [{"team_id": key, "name": name} for key, name in team_rows.items()]
-        )
-        connection.execute(
-            statement.on_conflict_do_update(
-                index_elements=["team_id"], set_={"name": statement.excluded.name}
-            )
-        )
-        statement = upsert(players).values(
-            scores[["player_key", "player_name", "team_id"]]
-            .rename(columns={"player_name": "name"})
-            .to_dict("records")
-        )
-        connection.execute(
-            statement.on_conflict_do_update(
-                index_elements=["player_key"],
-                set_={"name": statement.excluded.name, "team_id": statement.excluded.team_id},
-            )
-        )
+        if backtest is not None and not backtest.empty:
+            save_walk_forward(connection, backtest)
+        save_teams(connection, scores)
+        save_players(connection, scores)
         run_id = connection.execute(
             insert(prediction_runs)
             .values(season=int(scores["season"].iloc[0]), round=int(scores["round"].iloc[0]))
@@ -304,3 +371,72 @@ class PostgresModelCatalog(ModelCatalog):
             )
             for row in rows
         ]
+
+
+class PostgresCheckRepository(CheckRepository):
+    def __init__(self, engine: Engine):
+        self.engine = engine
+
+    def rounds(self) -> list[RoundCheck]:
+        team, opponent = teams.alias("team"), teams.alias("opponent")
+        with self.engine.connect() as connection:
+            season = connection.execute(select(func.max(walk_forward.c.season))).scalar()
+            if season is None:
+                raise DataUnavailableError("No round to check yet: run the backtest stage")
+            live = dict(
+                connection.execute(
+                    select(prediction_runs.c.round, func.max(prediction_runs.c.run_id))
+                    .where(prediction_runs.c.season == season)
+                    .group_by(prediction_runs.c.round)
+                ).all()
+            )
+            rows = connection.execute(
+                select(
+                    walk_forward,
+                    players.c.name.label("player_name"),
+                    team.c.name.label("team_name"),
+                    opponent.c.name.label("opponent_name"),
+                )
+                .join(players, players.c.player_key == walk_forward.c.player_key)
+                .join(team, team.c.team_id == walk_forward.c.team_id)
+                .join(opponent, opponent.c.team_id == walk_forward.c.opponent_id)
+                .where(walk_forward.c.season == season)
+                .order_by(walk_forward.c.round)
+            ).all()
+            published = {}
+            if live:
+                for row in connection.execute(
+                    select(predictions).where(predictions.c.run_id.in_(list(live.values())))
+                ).all():
+                    published[(row.run_id, row.match_id, row.player_key)] = row
+
+        by_round: dict[int, list] = {}
+        for row in rows:
+            by_round.setdefault(row.round, []).append(row)
+        checks = []
+        for round_, round_rows in by_round.items():
+            run_id = live.get(round_)
+            source = Source.LIVE if run_id is not None else Source.WALK_FORWARD
+            players_checked = []
+            for row in round_rows:
+                forecast_row = row
+                if run_id is not None:
+                    forecast_row = published.get((run_id, row.match_id, row.player_key))
+                    if forecast_row is None:
+                        continue
+                players_checked.append(
+                    CheckedPlayer(
+                        player_key=row.player_key,
+                        name=row.player_name,
+                        team=row.team_name,
+                        opponent=row.opponent_name,
+                        role=role(forecast_row.role),
+                        forecast=Forecast(
+                            **{name: getattr(forecast_row, name) for name in FORECAST_COLUMNS}
+                        ),
+                        baseline_points=row.baseline_points,
+                        outcome=outcome(row),
+                    )
+                )
+            checks.append(RoundCheck(season, round_, source, players_checked))
+        return checks

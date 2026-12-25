@@ -112,6 +112,29 @@ stages:
       - reports/ablation.json:
           cache: false
 
+  backtest:
+    cmd: python -m mister.modeling.backtest
+    deps:
+      - mister/modeling/backtest.py
+      - mister/modeling/evaluate.py
+      - mister/modeling/train.py
+      - mister/modeling/score.py
+      - mister/domain/checks.py
+      - mister/domain/scoring.py
+      - data/processed/features.parquet
+      - data/interim/matches.parquet
+      - data/processed/roles.parquet
+      - reports/evaluation.json
+    params:
+      - lightgbm
+      - registry
+      - scoring
+    outs:
+      - data/processed/backtest.parquet
+    metrics:
+      - reports/backtest.json:
+          cache: false
+
   train:
     cmd: python -m mister.modeling.train
     deps:
@@ -203,6 +226,7 @@ stages:
       - mister/domain/forecasts.py
       - data/processed/scores.parquet
       - data/processed/projection.parquet
+      - data/processed/backtest.parquet
       - reports/train.json
     metrics:
       - reports/publish.json:

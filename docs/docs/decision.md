@@ -2,6 +2,64 @@
 
 Each entry records a decision, why it was taken and what it changes. Newest first.
 
+## 2026-12-25 · Checking the predictions round by round
+ 
+**Context.** The walk-forward evaluation scores the models season by season, with the metrics of the models (Brier score, Poisson deviance). It does not say whether the advice of the current season is good in fantasy terms: whether the players Mister expects to score most do score most. The models in use were trained up to round 15 and had never seen round 16, which is the kind of check the user asked for, but it should hold for every round and keep holding as the season goes on.
+ 
+**Decision.**
+ 
+- A `backtest` stage, after `ablation`: for every round of the current season, the model chosen by the evaluation for each target is trained on the earlier rounds only (earlier seasons included) and predicts that round. The point-in-time features already describe each player before the match, so the only thing to keep out is the later rounds, and a test checks that removing them does not change the predictions.
+- What happened is scored with the same league rules as the predictions: base vote 6 for playing, bonuses and penalties, goals conceded and clean sheet for goalkeepers (`ScoreEngine.points`). The vote of the newspapers is not modelled, so it is not in the check either.
+- Metrics per round, in the domain (`mister/domain/checks.py`): share of players whose taking the field was predicted right (chance at least 50%), Brier score of the chance of playing, expected against scored goals, mean points of Mister's top 10 against those of the top 10 by recent form (the mean of the last 5 matches, the baseline of the requirements), of the best 10 of the round and of a random roster player, mean absolute error and rank (Spearman) correlation between expected and scored points.
+- The check of a round uses the predictions published before it when there are any (source `live`, the predictions a user saw), and those of the backtest otherwise (`walk-forward`). The publish stage keeps the backtest rows in a `walk_forward` table, replaced for the season at every run; the prediction runs already kept every round.
+- A `CheckRepository` port with a Parquet and a PostgreSQL adapter, two use cases, `GET /checks`, `GET /checks/{round_number}`, `GET /checks/latest`, two MCP tools and a Check page in the web app.
+ 
+**Alternatives considered.** Comparing only the published predictions with the outcomes: honest but empty until the next rounds are played, and it would lose the rounds before the database existed. Using the models in use on past rounds: they were trained on those rounds, so the check would look better than reality. Retraining only at the last round: cheaper, but a single round is too noisy to judge.
+ 
+**Consequences.**
+ 
+- The backtest trains three LightGBM models and two simple ones per round: about 16 trainings at round 16, 38 at the end of the season, a few minutes on a laptop. If it becomes too slow, rounds already checked can be cached, since their training data does not change.
+- Roles come from the latest `roles` stage, also for past rounds: a player who changed role is scored with the new one. The roles do not enter the models, only the points.
+- The top 10 is computed among all roster players of the round, as a user would pick: a player who then does not play scores 0.
+- The first run on the real data checked rounds 1 to 14 and 16: round 15 had never been downloaded, and nothing had noticed. The `validate` stage now lists every round of each season up to the last one downloaded, and a missing round is a critical expectation (`rounds.no_round_missing`): the pipeline stops instead of training and predicting with a hole in the recent form.
+
+## 2026-12-25 · Checking the predictions round by round
+ 
+**Context.** The walk-forward evaluation scores the models season by season, with the metrics of the models (Brier score, Poisson deviance). It does not say whether the advice of the current season is good in fantasy terms: whether the players Mister expects to score most do score most. The models in use were trained up to round 15 and had never seen round 16, which is the kind of check the user asked for, but it should hold for every round and keep holding as the season goes on.
+ 
+**Decision.**
+ 
+- A `backtest` stage, after `ablation`: for every round of the current season, the model chosen by the evaluation for each target is trained on the earlier rounds only (earlier seasons included) and predicts that round. The point-in-time features already describe each player before the match, so the only thing to keep out is the later rounds, and a test checks that removing them does not change the predictions.
+- What happened is scored with the same league rules as the predictions: base vote 6 for playing, bonuses and penalties, goals conceded and clean sheet for goalkeepers (`ScoreEngine.points`). The vote of the newspapers is not modelled, so it is not in the check either.
+- Metrics per round, in the domain (`mister/domain/checks.py`): share of players whose taking the field was predicted right (chance at least 50%), Brier score of the chance of playing, expected against scored goals, mean points of Mister's top 10 against those of the top 10 by recent form (the mean of the last 5 matches, the baseline of the requirements), of the best 10 of the round and of a random roster player, mean absolute error and rank (Spearman) correlation between expected and scored points.
+- The check of a round uses the predictions published before it when there are any (source `live`, the predictions a user saw), and those of the backtest otherwise (`walk-forward`). The publish stage keeps the backtest rows in a `walk_forward` table, replaced for the season at every run; the prediction runs already kept every round.
+- A `CheckRepository` port with a Parquet and a PostgreSQL adapter, two use cases, `GET /checks`, `GET /checks/{round_number}`, `GET /checks/latest`, two MCP tools and a Check page in the web app.
+ 
+**Alternatives considered.** Comparing only the published predictions with the outcomes: honest but empty until the next rounds are played, and it would lose the rounds before the database existed. Using the models in use on past rounds: they were trained on those rounds, so the check would look better than reality. Retraining only at the last round: cheaper, but a single round is too noisy to judge.
+ 
+**Consequences.**
+ 
+- The backtest trains three LightGBM models and two simple ones per round: about 16 trainings at round 16, 38 at the end of the season, a few minutes on a laptop. If it becomes too slow, rounds already checked can be cached, since their training data does not change.
+- Roles come from the latest `roles` stage, also for past rounds: a player who changed role is scored with the new one. The roles do not enter the models, only the points.
+- The top 10 is computed among all roster players of the round, as a user would pick: a player who then does not play scores 0.
+
+## 2026-12-23 · Web app: a temporary single page outside the package
+ 
+**Context.** Fantasy managers need a graphical interface to the predictions, the lineup and the auction. Issue #44 planned a Gradio interface, but Gradio Spaces on Hugging Face are no longer free, and Gradio gives the look of a demo rather than of a web app. The interface is meant for the exam and may be replaced, so it must be easy to remove.
+ 
+**Decision.**
+ 
+- A single-page app in plain JavaScript modules, with Preact and htm for the components, and no build step: `index.html`, `app.js` and `style.css` in `webapp/static/`.
+- The web app lives in `webapp/`, at the root of the repository and outside the `mister` package and its hexagonal layers. `webapp/main.py` builds the API with `mister.adapters.inbound.main:create` and adds the page at `/` and its files at `/static`, ahead of the MCP server mounted at the root. Nothing in `mister` imports `webapp`: deleting the folder and `tests/test_webapp.py` removes the web app and leaves the API and the MCP server as they are.
+- Preact (11.3) and htm (3.1) are vendored, 17 KB in all, with their licenses, and mapped in an import map: no CDN at run time and no Node.js toolchain to install.
+- The app is a client of the REST API like any other: it calls the same endpoints, so a single process serves web app, REST API and MCP server, with no CORS.
+- Pages for the next round, the season, the lineup, the auction and the models. The roster, the league settings and the players of other teams stay in the browser's local storage, in line with the decision of 7 December not to store users' rosters.
+- Python tests check that the page, the scripts and the vendored modules are served with the right types, that every module imported is mapped, that the endpoints the app calls exist, that the API and the MCP server still answer and that the API alone serves no page. The pages were checked in a headless browser through the lineup and the auction.
+ 
+**Alternatives considered.** The page inside the inbound adapters of `mister`: one command fewer, but the hexagon would carry a temporary piece. Gradio mounted in the API: quickest, but its free hosting is gone and its widgets fit a demo. A React and TypeScript app built with Vite and hosted on a static host: the natural next step if the interface grows, at the cost of a Node.js toolchain, a second deployment and CORS.
+ 
+**Consequences.** Two entry points: `mister.adapters.inbound.main:create` for the API and MCP server, `webapp.main:create` for the same plus the page. The JavaScript has no unit tests of its own; a move to a built SPA would add them.
+
 ## 2026-12-23 · Clean sheet bonus and target team valued by its best eleven
  
 **Context.** The check of the MCP server on the data of round 17 showed two gaps. Goalkeepers only lost points for the goals conceded, while most leagues also give a bonus when they keep a clean sheet. And the target team bought the three best goalkeepers at 21 credits each, though only one plays each round: the auction maximised the points of all 25 players as if all of them played.

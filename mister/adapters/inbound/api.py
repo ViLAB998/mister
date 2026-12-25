@@ -16,6 +16,8 @@ from mister.adapters.inbound.schemas import (
     Lineup,
     LineupRequest,
     PlayerPrediction,
+    RoundCheckDetail,
+    RoundCheckSummary,
     RoundPredictions,
     SeasonProjections,
     Similar,
@@ -24,6 +26,7 @@ from mister.application.errors import (
     DataUnavailableError,
     InvalidRequestError,
     PlayerNotFoundError,
+    RoundNotFoundError,
 )
 from mister.application.ports.inbound import PlayerQuery, UseCases
 from mister.domain.auction import League
@@ -105,6 +108,12 @@ def create_app(use_cases: UseCases, mcp: MCPServer | None = None) -> FastAPI:
             status_code=404, content={"detail": f"No prediction for player {error.args[0]}"}
         )
 
+    @app.exception_handler(RoundNotFoundError)
+    def round_not_found(request: Request, error: RoundNotFoundError) -> JSONResponse:
+        return JSONResponse(
+            status_code=404, content={"detail": f"No check for round {error.args[0]}"}
+        )
+
     @app.exception_handler(InvalidRequestError)
     def invalid_request(request: Request, error: InvalidRequestError) -> JSONResponse:
         return JSONResponse(
@@ -158,6 +167,18 @@ def create_app(use_cases: UseCases, mcp: MCPServer | None = None) -> FastAPI:
     @app.get("/models", tags=["models"])
     def models_in_use() -> list[ChampionModel]:
         return [ChampionModel.of(info) for info in use_cases.list_champion_models.execute()]
+
+    @app.get("/checks", tags=["checks"])
+    def round_checks() -> list[RoundCheckSummary]:
+        return [RoundCheckSummary.of(review) for review in use_cases.review_rounds.execute()]
+
+    @app.get("/checks/latest", tags=["checks"])
+    def latest_check() -> RoundCheckDetail:
+        return RoundCheckDetail.of(use_cases.review_round.execute())
+
+    @app.get("/checks/{round_number}", tags=["checks"])
+    def round_check(round_number: int) -> RoundCheckDetail:
+        return RoundCheckDetail.of(use_cases.review_round.execute(round_number))
 
     if mcp is not None:
         app.mount("/", mcp.streamable_http_app())

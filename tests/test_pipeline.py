@@ -4,6 +4,9 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from mister.modeling.backtest import predict_round
+from mister.modeling.evaluate import load_params
+
 REPORTS = [
     "validation",
     "cleaning",
@@ -14,6 +17,7 @@ REPORTS = [
     "evaluation",
     "ablation",
     "train",
+    "backtest",
 ]
 
 
@@ -57,3 +61,43 @@ def test_predictions_and_scores_cover_the_next_round(pipeline):
     assert len(scores) == len(predictions)
     assert scores["exp_points"].is_monotonic_decreasing
     assert set(scores["role"].dropna()) == {"P", "D", "C", "A"}
+
+
+def test_the_backtest_checks_every_round_of_the_current_season(pipeline):
+    checked = pd.read_parquet(pipeline / "processed" / "backtest.parquet")
+    summary = report(pipeline, "backtest")
+
+    assert summary["season"] == 2026
+    assert sorted(summary["by_round"]) == ["1", "2", "3", "4", "5", "6"]
+    assert set(checked["round"]) == {1, 2, 3, 4, 5, 6}
+    assert checked["p_played"].between(0, 1).all()
+    assert (checked.loc[~checked["played"], "points"] == 0).all()
+    assert (checked.loc[checked["played"], "points"] >= 6 - 1 - 10).all()
+
+
+def test_the_model_ranks_players_better_than_chance(pipeline):
+    mean = report(pipeline, "backtest")["mean"]
+
+    assert mean["model"]["rank_correlation"] > 0.3
+    assert mean["model"]["top_points"] > mean["average_points"]
+    assert mean["best_points"] >= mean["model"]["top_points"]
+
+
+def test_the_backtest_report_names_no_player(pipeline):
+    checked = pd.read_parquet(pipeline / "processed" / "backtest.parquet")
+    text = (pipeline / "reports" / "backtest.json").read_text(encoding="utf-8")
+
+    assert not any(name in text for name in checked["player_name"].unique())
+
+
+def test_a_backtest_round_sees_only_earlier_rounds(pipeline):
+    table = pd.read_parquet(pipeline / "processed" / "features.parquet")
+    chosen = {"played": "lightgbm", "goals": "rate_x_minutes"}
+    params = load_params(pipeline / "params.yaml")
+    earlier = table[(table["season"] < 2026) | (table["round"] <= 3)]
+
+    full = predict_round(table, 2026, 3, chosen, params)
+    cut = predict_round(earlier, 2026, 3, chosen, params)
+
+    pd.testing.assert_series_equal(full["p_played"], cut["p_played"])
+    pd.testing.assert_series_equal(full["exp_goals"], cut["exp_goals"])
