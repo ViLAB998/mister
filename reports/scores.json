@@ -1,6 +1,6 @@
 {
   "round": 17,
-  "players": 604,
+  "players": 600,
   "rules": {
     "base_vote": 6,
     "goal": 3,
@@ -10,15 +10,15 @@
     "goal_conceded": -1,
     "clean_sheet": 1
   },
-  "mean_exp_points": 2.892,
-  "mean_exp_points_likely_starters": 5.46,
-  "max_exp_points": 7.487,
-  "mean_exp_goals_conceded": 1.221,
+  "mean_exp_points": 3.111,
+  "mean_exp_points_likely_starters": 5.533,
+  "max_exp_points": 7.41,
+  "mean_exp_goals_conceded": 1.363,
   "roles": {
-    "P": 37,
-    "D": 190,
-    "C": 163,
+    "P": 36,
+    "D": 187,
+    "C": 164,
     "A": 74,
-    "unknown": 140
+    "unknown": 139
   }
 }

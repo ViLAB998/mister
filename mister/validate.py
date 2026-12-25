@@ -72,6 +72,17 @@ def matches_table(raw: list[Match]) -> pd.DataFrame:
     return table
 
 
+def rounds_table(matches: pd.DataFrame) -> pd.DataFrame:
+    rows = []
+    for season, played in matches.dropna(subset=["season", "round"]).groupby("season")["round"]:
+        present = {int(number) for number in played}
+        rows += [
+            {"season": int(season), "round": number, "downloaded": number in present}
+            for number in range(1, max(present) + 1)
+        ]
+    return pd.DataFrame(rows, columns=["season", "round", "downloaded"])
+
+
 def lineups_table(raw: list[Match]) -> pd.DataFrame:
     rows = [
         {
@@ -162,6 +173,12 @@ def checks() -> list[Check]:
     e = gx.expectations
     return [
         Check("matches", "id_present", e.ExpectColumnValuesToNotBeNull(column="match_id"), True),
+        Check(
+            "rounds",
+            "no_round_missing",
+            e.ExpectColumnValuesToBeInSet(column="downloaded", value_set=[True]),
+            True,
+        ),
         Check(
             "matches", "season_readable", e.ExpectColumnValuesToNotBeNull(column="season"), True
         ),
@@ -300,8 +317,10 @@ def checks() -> list[Check]:
 def tables(goal_api_dir: Path, datahub_dir: Path) -> dict[str, pd.DataFrame]:
     raw = load_rounds(goal_api_dir)
     lineups = lineups_table(raw)
+    matches = matches_table(raw)
     return {
-        "matches": matches_table(raw),
+        "matches": matches,
+        "rounds": rounds_table(matches),
         "lineups": lineups,
         "starters": starters_table(lineups),
         "formations": formations_table(raw, lineups),

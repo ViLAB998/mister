@@ -2,6 +2,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 
 from mister.domain.auction import League
+from mister.domain.checks import CheckedPlayer, CheckMetrics, Source
 from mister.domain.forecasts import ModelInfo, PlayerForecast, PlayerProjection
 from mister.domain.scoring import Role
 
@@ -113,6 +114,22 @@ class LineupPoints:
     bench: list[PlayerPoints]
 
 
+@dataclass(frozen=True)
+class CheckedPoints:
+    player: CheckedPlayer
+    exp_points: float
+    points: float
+
+
+@dataclass(frozen=True)
+class RoundReview:
+    season: int
+    round: int
+    source: Source
+    metrics: CheckMetrics
+    players: list[CheckedPoints]
+
+
 class RankNextRound(ABC):
     @abstractmethod
     def execute(self, query: PlayerQuery) -> RoundPoints: ...
@@ -153,6 +170,16 @@ class FindSimilarPlayers(ABC):
     def execute(self, player_key: str, league: League, limit: int) -> list[SimilarPlayer]: ...
 
 
+class ReviewRounds(ABC):
+    @abstractmethod
+    def execute(self) -> list[RoundReview]: ...
+
+
+class ReviewRound(ABC):
+    @abstractmethod
+    def execute(self, round_: int | None = None) -> RoundReview: ...
+
+
 @dataclass(frozen=True)
 class UseCases:
     rank_next_round: RankNextRound
@@ -163,3 +190,5 @@ class UseCases:
     get_auction_prices: GetAuctionPrices
     advise_auction: AdviseAuction
     find_similar_players: FindSimilarPlayers
+    review_rounds: ReviewRounds
+    review_round: ReviewRound

@@ -10,7 +10,7 @@ from synthetic_data import generate
 from mister import clean, elo, features, roles, snapshot, validate
 from mister.adapters.outbound.postgres import create_tables, engine_for
 from mister.config import PROJ_ROOT
-from mister.modeling import ablation, evaluate, predict, project, score, train
+from mister.modeling import ablation, backtest, evaluate, predict, project, score, train
 
 
 @pytest.fixture(scope="session")
@@ -50,6 +50,15 @@ def pipeline(tmp_path_factory):
     table = processed / "features.parquet"
     evaluate.main(table, params, reports / "evaluation.json", track=False)
     ablation.main(table, params, reports / "ablation.json", track=False)
+    backtest.main(
+        table,
+        interim,
+        processed / "roles.parquet",
+        reports / "evaluation.json",
+        params,
+        processed / "backtest.parquet",
+        reports / "backtest.json",
+    )
     train.main(table, reports / "evaluation.json", params, root / "models", reports / "train.json")
     predict.main(
         raw / "fixtures" / "next_round.json",

@@ -1,0 +1,343 @@
+{
+  "season": 2026,
+  "rounds": 16,
+  "players": 11183,
+  "mean": {
+    "played_accuracy": 0.8424,
+    "played_brier": 0.1139,
+    "average_points": 2.7443,
+    "best_points": 10.2375,
+    "model": {
+      "error": 1.4804,
+      "rank_correlation": 0.6902,
+      "top_points": 7.0531
+    },
+    "baseline": {
+      "error": 1.6156,
+      "rank_correlation": 0.6326,
+      "top_points": 6.5625
+    }
+  },
+  "by_round": {
+    "1": {
+      "players": 549,
+      "played": 210,
+      "played_accuracy": 0.7104,
+      "played_brier": 0.1893,
+      "exp_goals": 12.5699,
+      "goals": 19,
+      "average_points": 2.377,
+      "best_points": 10.0,
+      "model": {
+        "error": 2.1432,
+        "rank_correlation": 0.4763,
+        "top_points": 6.8
+      },
+      "baseline": {
+        "error": 2.1411,
+        "rank_correlation": 0.4606,
+        "top_points": 5.4
+      }
+    },
+    "2": {
+      "players": 719,
+      "played": 305,
+      "played_accuracy": 0.8734,
+      "played_brier": 0.1091,
+      "exp_goals": 24.0328,
+      "goals": 24,
+      "average_points": 2.6252,
+      "best_points": 9.75,
+      "model": {
+        "error": 1.4539,
+        "rank_correlation": 0.6847,
+        "top_points": 6.8
+      },
+      "baseline": {
+        "error": 1.9687,
+        "rank_correlation": 0.4975,
+        "top_points": 6.9
+      }
+    },
+    "3": {
+      "players": 735,
+      "played": 297,
+      "played_accuracy": 0.8721,
+      "played_brier": 0.1011,
+      "exp_goals": 24.0512,
+      "goals": 32,
+      "average_points": 2.5204,
+      "best_points": 9.95,
+      "model": {
+        "error": 1.3529,
+        "rank_correlation": 0.7107,
+        "top_points": 6.45
+      },
+      "baseline": {
+        "error": 1.7998,
+        "rank_correlation": 0.5864,
+        "top_points": 5.2
+      }
+    },
+    "4": {
+      "players": 773,
+      "played": 309,
+      "played_accuracy": 0.8655,
+      "played_brier": 0.1029,
+      "exp_goals": 25.6038,
+      "goals": 38,
+      "average_points": 2.5207,
+      "best_points": 10.6,
+      "model": {
+        "error": 1.3491,
+        "rank_correlation": 0.7047,
+        "top_points": 6.5
+      },
+      "baseline": {
+        "error": 1.7179,
+        "rank_correlation": 0.6237,
+        "top_points": 6.0
+      }
+    },
+    "5": {
+      "players": 780,
+      "played": 313,
+      "played_accuracy": 0.8756,
+      "played_brier": 0.0894,
+      "exp_goals": 27.5299,
+      "goals": 24,
+      "average_points": 2.4718,
+      "best_points": 9.85,
+      "model": {
+        "error": 1.1837,
+        "rank_correlation": 0.7497,
+        "top_points": 6.35
+      },
+      "baseline": {
+        "error": 1.4224,
+        "rank_correlation": 0.7,
+        "top_points": 5.3
+      }
+    },
+    "6": {
+      "players": 782,
+      "played": 314,
+      "played_accuracy": 0.8453,
+      "played_brier": 0.1108,
+      "exp_goals": 24.12,
+      "goals": 26,
+      "average_points": 2.4751,
+      "best_points": 9.8,
+      "model": {
+        "error": 1.4035,
+        "rank_correlation": 0.6932,
+        "top_points": 5.6
+      },
+      "baseline": {
+        "error": 1.3487,
+        "rank_correlation": 0.688,
+        "top_points": 6.9
+      }
+    },
+    "7": {
+      "players": 789,
+      "played": 314,
+      "played_accuracy": 0.8492,
+      "played_brier": 0.1031,
+      "exp_goals": 26.1714,
+      "goals": 35,
+      "average_points": 2.4905,
+      "best_points": 10.45,
+      "model": {
+        "error": 1.3559,
+        "rank_correlation": 0.7021,
+        "top_points": 6.0
+      },
+      "baseline": {
+        "error": 1.3797,
+        "rank_correlation": 0.6895,
+        "top_points": 5.9
+      }
+    },
+    "8": {
+      "players": 793,
+      "played": 312,
+      "played_accuracy": 0.8537,
+      "played_brier": 0.1062,
+      "exp_goals": 27.5591,
+      "goals": 32,
+      "average_points": 2.4559,
+      "best_points": 10.65,
+      "model": {
+        "error": 1.3577,
+        "rank_correlation": 0.7064,
+        "top_points": 8.05
+      },
+      "baseline": {
+        "error": 1.4227,
+        "rank_correlation": 0.6751,
+        "top_points": 5.7
+      }
+    },
+    "9": {
+      "players": 792,
+      "played": 315,
+      "played_accuracy": 0.8523,
+      "played_brier": 0.1051,
+      "exp_goals": 28.8197,
+      "goals": 39,
+      "average_points": 2.5088,
+      "best_points": 11.2,
+      "model": {
+        "error": 1.4073,
+        "rank_correlation": 0.7066,
+        "top_points": 8.1
+      },
+      "baseline": {
+        "error": 1.4298,
+        "rank_correlation": 0.6885,
+        "top_points": 7.9
+      }
+    },
+    "10": {
+      "players": 779,
+      "played": 318,
+      "played_accuracy": 0.8768,
+      "played_brier": 0.0929,
+      "exp_goals": 29.0478,
+      "goals": 32,
+      "average_points": 2.5417,
+      "best_points": 9.75,
+      "model": {
+        "error": 1.2908,
+        "rank_correlation": 0.742,
+        "top_points": 7.3
+      },
+      "baseline": {
+        "error": 1.2959,
+        "rank_correlation": 0.7364,
+        "top_points": 7.0
+      }
+    },
+    "11": {
+      "players": 649,
+      "played": 313,
+      "played_accuracy": 0.8644,
+      "played_brier": 0.1028,
+      "exp_goals": 26.6894,
+      "goals": 19,
+      "average_points": 2.9414,
+      "best_points": 9.0,
+      "model": {
+        "error": 1.3512,
+        "rank_correlation": 0.7376,
+        "top_points": 7.0
+      },
+      "baseline": {
+        "error": 1.4266,
+        "rank_correlation": 0.6943,
+        "top_points": 6.4
+      }
+    },
+    "12": {
+      "players": 629,
+      "played": 316,
+      "played_accuracy": 0.8156,
+      "played_brier": 0.131,
+      "exp_goals": 26.9332,
+      "goals": 36,
+      "average_points": 3.1574,
+      "best_points": 11.8,
+      "model": {
+        "error": 1.6946,
+        "rank_correlation": 0.6836,
+        "top_points": 9.1
+      },
+      "baseline": {
+        "error": 1.7013,
+        "rank_correlation": 0.6218,
+        "top_points": 7.95
+      }
+    },
+    "13": {
+      "players": 605,
+      "played": 312,
+      "played_accuracy": 0.8314,
+      "played_brier": 0.1347,
+      "exp_goals": 27.0142,
+      "goals": 22,
+      "average_points": 3.1769,
+      "best_points": 10.8,
+      "model": {
+        "error": 1.6652,
+        "rank_correlation": 0.6315,
+        "top_points": 7.55
+      },
+      "baseline": {
+        "error": 1.8181,
+        "rank_correlation": 0.5594,
+        "top_points": 6.8
+      }
+    },
+    "14": {
+      "players": 606,
+      "played": 313,
+      "played_accuracy": 0.8383,
+      "played_brier": 0.1137,
+      "exp_goals": 28.6668,
+      "goals": 31,
+      "average_points": 3.2038,
+      "best_points": 10.4,
+      "model": {
+        "error": 1.5664,
+        "rank_correlation": 0.7018,
+        "top_points": 6.95
+      },
+      "baseline": {
+        "error": 1.7099,
+        "rank_correlation": 0.6132,
+        "top_points": 7.25
+      }
+    },
+    "15": {
+      "players": 604,
+      "played": 310,
+      "played_accuracy": 0.8311,
+      "played_brier": 0.1189,
+      "exp_goals": 26.5013,
+      "goals": 26,
+      "average_points": 3.1656,
+      "best_points": 9.7,
+      "model": {
+        "error": 1.5398,
+        "rank_correlation": 0.701,
+        "top_points": 6.85
+      },
+      "baseline": {
+        "error": 1.6361,
+        "rank_correlation": 0.6371,
+        "top_points": 6.6
+      }
+    },
+    "16": {
+      "players": 599,
+      "played": 314,
+      "played_accuracy": 0.823,
+      "played_brier": 0.1114,
+      "exp_goals": 28.2902,
+      "goals": 36,
+      "average_points": 3.2771,
+      "best_points": 10.1,
+      "model": {
+        "error": 1.5704,
+        "rank_correlation": 0.7116,
+        "top_points": 7.45
+      },
+      "baseline": {
+        "error": 1.6305,
+        "rank_correlation": 0.6505,
+        "top_points": 7.8
+      }
+    }
+  }
+}

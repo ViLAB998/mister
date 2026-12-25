@@ -13,6 +13,8 @@ from mister.adapters.inbound.schemas import (
     Lineup,
     LineupRequest,
     PlayerPrediction,
+    RoundCheckDetail,
+    RoundCheckSummary,
     RoundPredictions,
     SeasonProjections,
     Similar,
@@ -21,6 +23,7 @@ from mister.application.errors import (
     DataUnavailableError,
     InvalidRequestError,
     PlayerNotFoundError,
+    RoundNotFoundError,
 )
 from mister.application.ports.inbound import PlayerQuery, UseCases
 from mister.domain.scoring import Role
@@ -41,6 +44,8 @@ def answer[T](call: Callable[[], T]) -> T:
         return call()
     except PlayerNotFoundError as error:
         raise ToolError(f"No prediction for player {error.args[0]}") from error
+    except RoundNotFoundError as error:
+        raise ToolError(f"No check for round {error.args[0]}") from error
     except InvalidRequestError as error:
         players = f": {', '.join(error.players)}" if error.players else ""
         raise ToolError(f"{error}{players}") from error
@@ -184,6 +189,32 @@ def create_mcp(use_cases: UseCases) -> MCPServer:
     def champion_models() -> list[ChampionModel]:
         return answer(
             lambda: [ChampionModel.of(info) for info in use_cases.list_champion_models.execute()]
+        )
+
+    @mcp.tool(
+        description="How the predictions did on every round already played this season: "
+        "share of players whose taking the field was predicted right, expected against "
+        "scored goals, rank correlation between expected and scored fantasy points and the "
+        "points of the 10 players with the most expected points, against a recent-form "
+        "baseline. Source live means the predictions published before the round, "
+        "walk-forward means models trained only on the earlier rounds.",
+        annotations=READ_ONLY,
+    )
+    def prediction_checks() -> list[RoundCheckSummary]:
+        return answer(
+            lambda: [RoundCheckSummary.of(review) for review in use_cases.review_rounds.execute()]
+        )
+
+    @mcp.tool(
+        description="Predicted against actual fantasy points of the players of a round "
+        "already played, ranked by expected points. Without a round, the last one played.",
+        annotations=READ_ONLY,
+    )
+    def round_check(
+        round_number: int | None = None, limit: int = DEFAULT_LIMIT
+    ) -> RoundCheckDetail:
+        return answer(
+            lambda: RoundCheckDetail.of(use_cases.review_round.execute(round_number), limit)
         )
 
     return mcp

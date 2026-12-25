@@ -1,6 +1,6 @@
 from dataclasses import replace
 
-from fakes import MARKET, SQUAD, FakeForecasts, FakeModels, FakeProjections
+from fakes import MARKET, SQUAD, FakeChecks, FakeForecasts, FakeModels, FakeProjections
 from fastapi.testclient import TestClient
 import pytest
 
@@ -12,7 +12,7 @@ from mister.domain.scoring import Role
 
 @pytest.fixture
 def client():
-    return TestClient(build_app(FakeForecasts(), FakeModels(), FakeProjections()))
+    return TestClient(build_app(FakeForecasts(), FakeModels(), FakeProjections(), FakeChecks()))
 
 
 def test_health(client):
@@ -76,11 +76,14 @@ def test_models(client):
 
 
 def test_missing_data_is_a_503():
-    client = TestClient(build_app(FakeForecasts(None), FakeModels(None), FakeProjections(None)))
+    client = TestClient(
+        build_app(FakeForecasts(None), FakeModels(None), FakeProjections(None), FakeChecks(None))
+    )
 
     assert client.get("/predictions").status_code == 503
     assert client.get("/models").status_code == 503
     assert client.get("/projections").status_code == 503
+    assert client.get("/checks").status_code == 503
     assert client.get("/health").status_code == 200
 
 
@@ -97,6 +100,9 @@ def test_openapi_documents_every_endpoint(client):
         "/auction/advice",
         "/auction/similar/{player_key}",
         "/models",
+        "/checks",
+        "/checks/latest",
+        "/checks/{round_number}",
     }
 
 
@@ -112,7 +118,8 @@ class RecordingRanking(RankNextRound):
 def test_the_api_only_turns_parameters_into_a_query():
     ranking = RecordingRanking()
     wired = replace(
-        use_cases(FakeForecasts(), FakeModels(), FakeProjections()), rank_next_round=ranking
+        use_cases(FakeForecasts(), FakeModels(), FakeProjections(), FakeChecks()),
+        rank_next_round=ranking,
     )
     client = TestClient(create_app(wired))
 
@@ -124,7 +131,9 @@ def test_the_api_only_turns_parameters_into_a_query():
 
 @pytest.fixture
 def squad_client():
-    return TestClient(build_app(FakeForecasts(SQUAD), FakeModels(), FakeProjections()))
+    return TestClient(
+        build_app(FakeForecasts(SQUAD), FakeModels(), FakeProjections(), FakeChecks())
+    )
 
 
 def test_best_lineup(squad_client):
@@ -175,7 +184,9 @@ def test_rest_of_season_projections(client):
 
 @pytest.fixture
 def market_client():
-    return TestClient(build_app(FakeForecasts(), FakeModels(), FakeProjections(MARKET)))
+    return TestClient(
+        build_app(FakeForecasts(), FakeModels(), FakeProjections(MARKET), FakeChecks())
+    )
 
 
 def test_auction_prices_with_league_settings(market_client):
@@ -217,3 +228,35 @@ def test_cheaper_similar_players(market_client):
     assert len(found) == 5
     assert all(f["player"]["role"] == "C" for f in found)
     assert market_client.get("/auction/similar/nobody").status_code == 404
+
+
+def test_checks_list_every_round_played_with_its_source(client):
+    rounds = client.get("/checks").json()
+
+    assert [(r["round"], r["source"]) for r in rounds] == [(14, "walk-forward"), (15, "live")]
+    assert rounds[0]["metrics"]["players"] == 3
+    assert rounds[0]["metrics"]["played_accuracy"] == 1.0
+    assert "players" not in rounds[0]
+
+
+def test_a_round_check_compares_expected_and_scored_points(client):
+    check = client.get("/checks/15").json()
+
+    lautaro = next(p for p in check["players"] if p["player_key"] == "p1")
+    assert lautaro["points"] == 6 + 2 * 3
+    assert lautaro["exp_points"] == pytest.approx(0.9 * 6 + 0.5 * 3 + 0.1 - 0.025)
+    assert [p["exp_points"] for p in check["players"]] == sorted(
+        (p["exp_points"] for p in check["players"]), reverse=True
+    )
+    assert check["metrics"]["goals"] == 2
+
+
+def test_the_latest_check_is_the_last_round_played(client):
+    assert client.get("/checks/latest").json()["round"] == 15
+
+
+def test_a_round_not_played_is_not_found(client):
+    response = client.get("/checks/30")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "No check for round 30"}

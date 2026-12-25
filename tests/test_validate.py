@@ -1,6 +1,7 @@
 import json
 import shutil
 
+import pandas as pd
 import pytest
 import typer
 
@@ -11,6 +12,7 @@ from mister.validate import (
     lineups_table,
     main,
     matches_table,
+    rounds_table,
     starters_table,
     tables,
     validate,
@@ -165,3 +167,23 @@ def test_tables_flatten_the_raw_matches():
     events = events_table(raw)
     assert events["kind"].tolist() == ["goal", "card", "substitution"]
     assert events["minute"].tolist()[:2] == [45, 90]
+
+
+def test_a_round_missing_in_the_middle_stops_the_pipeline(raw, tmp_path):
+    rounds = sorted((raw / "goal_api").glob("*/round_03.json"))
+    rounds[-1].unlink()
+
+    with pytest.raises(typer.Exit):
+        run(raw, tmp_path)
+    report = json.loads((tmp_path / "validation.json").read_text(encoding="utf-8"))
+    assert report["failed"] == ["rounds.no_round_missing"]
+
+
+def test_rounds_list_every_round_up_to_the_last_downloaded():
+    matches = pd.DataFrame({"season": [2026, 2026, 2026, 2025], "round": [1, 2, 4, 2]})
+    rounds = rounds_table(matches)
+
+    current = rounds[rounds["season"] == 2026]
+    assert current["round"].tolist() == [1, 2, 3, 4]
+    assert current["downloaded"].tolist() == [True, True, False, True]
+    assert rounds[rounds["season"] == 2025]["downloaded"].tolist() == [False, True]
