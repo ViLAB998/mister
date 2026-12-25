@@ -15,6 +15,7 @@ nav:
   - Getting started: getting-started.md
   - Requirements: requirements.md
   - ML Canvas: ml_canvas.md
+  - Dataset Card: dataset_card.md
   - Decision: decision.md
 
 markdown_extensions:
