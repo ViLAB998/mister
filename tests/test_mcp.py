@@ -3,7 +3,7 @@ from fastapi.testclient import TestClient
 from mcp import Client
 import pytest
 
-from mister.adapters.inbound.main import build_app, use_cases
+from mister.adapters.inbound.main import build_app, public_hosts, use_cases
 from mister.adapters.inbound.mcp_server import create_mcp
 
 TOOLS = {
@@ -102,22 +102,31 @@ async def test_missing_data_is_a_tool_error():
     assert "No predictions yet" in result.content[0].text
 
 
+INITIALIZE = {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {
+        "protocolVersion": "2025-06-18",
+        "capabilities": {},
+        "clientInfo": {"name": "test", "version": "1"},
+    },
+}
+HEADERS = {"Accept": "application/json, text/event-stream"}
+
+
+def initialize(base_url, public_hosts=(), origin=None):
+    app = build_app(FakeForecasts(), FakeModels(), FakeProjections(), FakeChecks(), public_hosts)
+    headers = HEADERS | ({"Origin": origin} if origin else {})
+    with TestClient(app, base_url=base_url) as client:
+        return client.post("/mcp", json=INITIALIZE, headers=headers)
+
+
 def test_the_api_serves_mcp_at_mcp():
     app = build_app(FakeForecasts(), FakeModels(), FakeProjections(), FakeChecks())
-    initialize = {
-        "jsonrpc": "2.0",
-        "id": 1,
-        "method": "initialize",
-        "params": {
-            "protocolVersion": "2025-06-18",
-            "capabilities": {},
-            "clientInfo": {"name": "test", "version": "1"},
-        },
-    }
-    headers = {"Accept": "application/json, text/event-stream"}
 
     with TestClient(app, base_url="http://127.0.0.1:8000") as client:
-        response = client.post("/mcp", json=initialize, headers=headers)
+        response = client.post("/mcp", json=INITIALIZE, headers=HEADERS)
         assert client.get("/health").json() == {"status": "ok"}
 
     assert response.status_code == 200
@@ -141,3 +150,29 @@ async def test_a_round_not_played_is_a_tool_error():
 
     assert result.is_error
     assert "No check for round 30" in result.content[0].text
+
+
+def test_the_public_host_reaches_the_mcp_server():
+    response = initialize(
+        "https://mister.onrender.com", ["mister.onrender.com"], "https://mister.onrender.com"
+    )
+
+    assert response.status_code == 200
+
+
+def test_an_unknown_host_is_refused():
+    assert initialize("https://elsewhere.example.com", ["mister.onrender.com"]).status_code == 421
+
+
+def test_an_unknown_origin_is_refused():
+    response = initialize(
+        "https://mister.onrender.com", ["mister.onrender.com"], "https://evil.example.com"
+    )
+
+    assert response.status_code == 403
+
+
+def test_public_hosts_come_from_the_environment(monkeypatch):
+    monkeypatch.setenv("PUBLIC_HOSTS", " mister.onrender.com, mister.example.org ,")
+
+    assert public_hosts() == ["mister.onrender.com", "mister.example.org"]

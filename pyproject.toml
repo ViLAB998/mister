@@ -34,6 +34,8 @@ dependencies = [
     "psycopg[binary]>=3.3.10",
     "pulp[highs]>=4.4.0",
     "mcp>=2.4.1",
+    "fastapi>=0.168.0",
+    "uvicorn>=0.56.0",
 ]
 
 [dependency-groups]
