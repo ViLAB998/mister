@@ -44,7 +44,7 @@ uv run pytest
 
 `uv run uvicorn mister.adapters.inbound.main:create --factory` serves, as a REST API and as an MCP server at `/mcp`, the predictions of the next round and of the rest of the season, the best lineup of a roster, auction prices and advice, cheaper similar players, how the predictions did on the rounds already played and the models in use; the interactive documentation is at `/docs`.
 
-`uv run uvicorn webapp.main:create --factory` serves the same, plus a temporary web app at `/`. The web app lives in `webapp/`, outside the package, and can be removed with that folder and `tests/test_webapp.py`.
+`uv run uvicorn webapp.main:create --factory` serves the same, plus a temporary web app at `/`; `docker build -t mister .` packs all of it in one image. The web app lives in `webapp/`, outside the package, and can be removed with that folder and `tests/test_webapp.py`.
 
 ## Documentation
 
