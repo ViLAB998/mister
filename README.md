@@ -24,6 +24,7 @@ validate → clean → roles → elo → snapshots → features → evaluate →
 | `evaluate`, `ablation` | walk-forward evaluation of baselines, linear models and LightGBM on five targets |
 | `backtest` | checks every round of the current season: trains on the earlier rounds only, predicts the round and compares with what happened |
 | `train` | trains the chosen model of each target and registers it in MLflow as champion or challenger |
+| `monitor` | trend of the metrics by round, drift of features and predictions, alerts |
 | `predict`, `score` | predictions and expected fantasy points for the next round, by role |
 | `project` | expected fantasy points of every player over the rest of the season |
 | `publish` | stores them in PostgreSQL as a new prediction run, with the rounds checked, read by the API |

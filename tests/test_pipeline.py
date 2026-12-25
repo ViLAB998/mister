@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+from mlflow import MlflowClient
 import pandas as pd
 import pytest
 
@@ -18,6 +19,7 @@ REPORTS = [
     "ablation",
     "train",
     "backtest",
+    "monitoring",
 ]
 
 
@@ -101,3 +103,36 @@ def test_a_backtest_round_sees_only_earlier_rounds(pipeline):
 
     pd.testing.assert_series_equal(full["p_played"], cut["p_played"])
     pd.testing.assert_series_equal(full["exp_goals"], cut["exp_goals"])
+
+
+def test_monitoring_reports_drift_alerts_and_the_trend(pipeline):
+    monitoring = report(pipeline, "monitoring")
+    backtest = report(pipeline, "backtest")
+    players = pd.read_parquet(pipeline / "processed" / "backtest.parquet")["player_name"]
+    text = (pipeline / "reports" / "monitoring.json").read_text(encoding="utf-8")
+
+    assert monitoring["round"] == max(int(r) for r in backtest["by_round"])
+    assert monitoring["next_round"] == monitoring["round"] + 1
+    assert monitoring["drift"]["feature"]
+    assert set(monitoring["drift"]["prediction"]) == {
+        "p_played",
+        "exp_goals",
+        "exp_assists",
+        "p_yellow_card",
+        "p_sent_off",
+    }
+    assert all(alert["value"] != alert["threshold"] for alert in monitoring["alerts"])
+    assert not any(name in text for name in players.unique())
+    assert (pipeline / "reports" / "figures" / "monitoring.png").stat().st_size > 0
+
+
+def test_monitoring_is_logged_to_mlflow(pipeline):
+    client = MlflowClient(tracking_uri=f"sqlite:///{(pipeline / 'mlflow.db').as_posix()}")
+    experiment = client.get_experiment_by_name("monitoring")
+    [run] = client.search_runs([experiment.experiment_id])
+    history = client.get_metric_history(run.info.run_id, "rank_correlation")
+    rounds = report(pipeline, "backtest")["by_round"]
+
+    assert sorted(metric.step for metric in history) == sorted(int(r) for r in rounds)
+    assert "max_feature_psi" in run.data.metrics
+    assert int(run.data.tags["alerts"]) == len(report(pipeline, "monitoring")["alerts"])
