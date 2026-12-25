@@ -4,6 +4,7 @@ on:
   push:
     branches: [main, "milestones/**"]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -67,18 +68,3 @@ jobs:
       - name: Container logs
         if: always()
         run: docker logs mister
-
-  deploy:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [checks, image]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    environment: production
-    steps:
-      - name: Deploy to Render
-        env:
-          DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
-        run: |
-          test -n "$DEPLOY_HOOK" || { echo "RENDER_DEPLOY_HOOK_URL is not set"; exit 1; }
-          curl -fsS -X POST "$DEPLOY_HOOK" -o /dev/null
-          echo "Deploy started for ${GITHUB_SHA::7}"

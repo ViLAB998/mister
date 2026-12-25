@@ -1,0 +1,90 @@
+name: Retrain
+
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Run the pipeline even if no new round was downloaded
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+concurrency:
+  group: retrain
+  cancel-in-progress: false
+
+jobs:
+  retrain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: production
+    env:
+      MLFLOW_DISABLE_TELEMETRY: "true"
+      GOAL_API_KEY: ${{ secrets.GOAL_API_KEY }}
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      MLFLOW_TRACKING_URI: ${{ secrets.MLFLOW_TRACKING_URI }}
+      MLFLOW_ARTIFACT_ROOT: s3://mister-dvc/mlflow/production
+      MLFLOW_S3_ENDPOINT_URL: https://s3.eu-central-003.backblazeb2.com
+      AWS_DEFAULT_REGION: eu-central-003
+      AWS_ACCESS_KEY_ID: ${{ secrets.B2_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Install dependencies
+        run: uv sync --locked
+      - name: Check the secrets
+        run: |
+          for name in GOAL_API_KEY DATABASE_URL MLFLOW_TRACKING_URI AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
+            test -n "${!name}" || { echo "$name is not set"; exit 1; }
+          done
+      - name: Pull the raw data
+        run: uv run dvc pull data/raw/goal_api.dvc data/raw/datahub.dvc data/raw/fixtures.dvc
+      - name: Download the new rounds
+        id: download
+        run: |
+          uv run python -m mister.dataset goal-api
+          uv run dvc add data/raw/goal_api
+          if git diff --cached --quiet -- data/raw/goal_api.dvc; then
+            echo "new=false" >> "$GITHUB_OUTPUT"
+            echo "No new round"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Download the fixtures
+        if: steps.download.outputs.new == 'true' || inputs.force
+        run: |
+          uv run python -m mister.dataset fixtures
+          uv run dvc add data/raw/fixtures
+      - name: Run the pipeline
+        if: steps.download.outputs.new == 'true' || inputs.force
+        run: uv run dvc repro
+      - name: Push the data
+        if: steps.download.outputs.new == 'true' || inputs.force
+        run: uv run dvc push
+      - name: Open a pull request with the new versions
+        if: steps.download.outputs.new == 'true' || inputs.force
+        run: |
+          round=$(jq -r .round reports/publish.json)
+          branch="retrain/round-${round}-${GITHUB_RUN_ID}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add dvc.lock data/raw/*.dvc reports
+          git commit -m "Retrain: predictions for round ${round}"
+          git push origin "$branch"
+          gh pr create --base main --head "$branch" \
+            --title "Retrain: predictions for round ${round}" \
+            --body "Scheduled retraining (run ${GITHUB_RUN_ID}): new rounds downloaded, pipeline run, data pushed to the DVC remote and predictions for round ${round} published to the production database. This pull request records the new data versions and reports."
+          gh workflow run ci.yml --ref "$branch"

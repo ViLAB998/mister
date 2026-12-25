@@ -29,6 +29,7 @@ def pipeline(tmp_path_factory):
     )
     monkeypatch = pytest.MonkeyPatch()
     monkeypatch.delenv("MLFLOW_TRACKING_URI", raising=False)
+    monkeypatch.delenv("MLFLOW_ARTIFACT_ROOT", raising=False)
     setup = evaluate.setup_mlflow
     for module in (train, predict, project):
         monkeypatch.setattr(
