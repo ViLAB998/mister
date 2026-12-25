@@ -13,6 +13,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  issues: write
   actions: write
 
 concurrency:
@@ -74,6 +75,7 @@ jobs:
         if: steps.download.outputs.new == 'true' || inputs.force
         run: uv run dvc push
       - name: Open a pull request with the new versions
+        id: pr
         if: steps.download.outputs.new == 'true' || inputs.force
         run: |
           round=$(jq -r .round reports/publish.json)
@@ -84,7 +86,22 @@ jobs:
           git add dvc.lock data/raw/*.dvc reports
           git commit -m "Retrain: predictions for round ${round}"
           git push origin "$branch"
-          gh pr create --base main --head "$branch" \
+          url=$(gh pr create --base main --head "$branch" \
             --title "Retrain: predictions for round ${round}" \
-            --body "Scheduled retraining (run ${GITHUB_RUN_ID}): new rounds downloaded, pipeline run, data pushed to the DVC remote and predictions for round ${round} published to the production database. This pull request records the new data versions and reports."
+            --body "Scheduled retraining (run ${GITHUB_RUN_ID}): new rounds downloaded, pipeline run, data pushed to the DVC remote and predictions for round ${round} published to the production database. This pull request records the new data versions and reports. Monitoring: $(jq '.alerts | length' reports/monitoring.json) alerts, see reports/monitoring.json and reports/figures/monitoring.png.")
+          echo "url=$url" >> "$GITHUB_OUTPUT"
           gh workflow run ci.yml --ref "$branch"
+      - name: Open an issue for the monitoring alerts
+        if: steps.download.outputs.new == 'true' || inputs.force
+        run: |
+          count=$(jq '.alerts | length' reports/monitoring.json)
+          if [ "$count" -eq 0 ]; then
+            echo "No monitoring alert"
+            exit 0
+          fi
+          round=$(jq -r .round reports/monitoring.json)
+          alerts=$(jq -r '.alerts[] | "- \(.kind): \(.name) = \(.value) (threshold \(.threshold))"' reports/monitoring.json)
+          gh issue create \
+            --title "Monitoring: ${count} alerts after round ${round}" \
+            --body "$(printf 'The scheduled retraining (run %s) raised these alerts:\n\n%s\n\nPull request: %s\nTrend chart: reports/figures/monitoring.png on its branch; per-round metrics in the monitoring experiment of MLflow.' "$GITHUB_RUN_ID" "$alerts" "${{ steps.pr.outputs.url }}")"
+          echo "::warning::${count} monitoring alerts after round ${round}"

@@ -119,6 +119,7 @@ DVC runs only the stages whose code or input data changed since the last run, an
 | `backtest` | `features`, `matches`, `roles.parquet`, `reports/evaluation.json`, `params.yaml` (`lightgbm`, `registry`, `scoring`) | for every round of the current season, the models chosen by the evaluation trained on the earlier rounds only, their predictions for the round and what happened: `backtest.parquet` in `data/processed/` (one row per roster player: predictions, expected points, those of the recent-form baseline, outcome and scored points), `reports/backtest.json` (per round and on average: share of players whose taking the field was predicted right, expected and scored goals, mean points of the 10 players with the most expected points, of the best 10 and of a random roster player, rank correlation between expected and scored points, the same for the baseline) |
 | `train` | `features`, `reports/evaluation.json`, `params.yaml` (`lightgbm`, `registry`) | the chosen model of each target trained on every match played, in `models/`; registered in MLflow as `mister-<target>`: always `challenger`, `champion` only if not worse than the current champion on the last rounds of the season; `reports/train.json` |
 | `predict` | fixtures of the next round, `matches`, `appearances`, `team_elo`, `team_ratings`, champion models | `predictions.parquet` in `data/processed/` (one row per roster player: chance of playing, expected goals and assists, chance of a yellow and a red card), `reports/predictions.json` |
+| `monitor` | `features.parquet`, `backtest.parquet`, `predictions.parquet`, `reports/backtest.json`, `params.yaml` (`monitoring`) | `reports/monitoring.json` (metrics of the latest round, drift of every feature and prediction, alerts), `reports/figures/monitoring.png` (trend by round); a run in the `monitoring` experiment of MLflow with the metrics of every round as steps |
 | `score` | `predictions.parquet`, `roles.parquet`, `params.yaml` (`scoring`) | `scores.parquet` in `data/processed/` (role, expected goals conceded per team, expected fantasy points for the role; players without a role are scored as outfield players), `reports/scores.json` |
 | `project` | fixtures of the rest of the season, the same inputs as `predict`, `roles.parquet`, `params.yaml` (`scoring`) | `projection.parquet` in `data/processed/` (one row per roster player: remaining matches, expected appearances, goals, assists, cards, goals conceded per appearance, clean sheets and fantasy points over the rest of the season), `reports/projection.json` |
 | `publish` | `scores.parquet`, `projection.parquet`, `backtest.parquet`, `reports/train.json`, `DATABASE_URL` | a new prediction run in PostgreSQL (teams, players, predictions, projection, models in use) and the rounds checked by `backtest`, which replace those of the same season; `reports/publish.json` with the run id |
@@ -284,7 +285,8 @@ The free service sleeps after 15 minutes without traffic: the first request afte
 1. pulls the raw data from the DVC remote;
 2. downloads the rounds completed since the last run; if there is none, it stops there;
 3. downloads the fixtures, runs `dvc repro` (retraining, backtest, predictions, publish to the production database) and pushes the new data to the remote;
-4. opens a pull request to `main` with the new `dvc.lock`, `.dvc` files and reports, and starts the CI on it.
+4. opens a pull request to `main` with the new `dvc.lock`, `.dvc` files and reports, and starts the CI on it;
+5. if the `monitor` stage raised alerts, opens an issue that lists them and links the pull request.
 
 The site reads the new predictions from the database as soon as the publish stage ends; the pull request records the versions that produced them.
 
@@ -295,6 +297,14 @@ Set up once:
 1. In Neon, create a database `mlflow` on both the `test` and the `mister-production` branch (Databases, New database). Copy each connection string from the direct host, not the pooled one, and change the scheme from `postgresql://` to `postgresql+psycopg://`: the `test` one goes in `.env`, the `mister-production` one in the secret below.
 2. In GitHub, Settings, Environments, `production`, add the environment secrets `GOAL_API_KEY`, `DATABASE_URL` (the `neondb` database of the `mister-production` branch), `MLFLOW_TRACKING_URI` (the `mlflow` database), `B2_KEY_ID` and `B2_APPLICATION_KEY` (a B2 application key that can read and write the bucket).
 3. Run the workflow once with *force*: the first training registers version 1 of every model and promotes it to champion.
+
+## Monitor the models
+
+The `monitor` stage watches the models after every round:
+
+- **Performance**: the metrics of the backtest for each round of the season (Brier score of playing, rank correlation between expected and scored points, mean points of the top 10, expected and scored goals), for the model and for the recent-form baseline. They are drawn in `reports/figures/monitoring.png` and logged in MLflow, experiment `monitoring`, one step per round, so the charts of a run show the trend.
+- **Drift**: the population stability index (PSI) of every feature in the last `drift_rounds` rounds against the same rounds of earlier seasons, and of every prediction for the next round against those of the last rounds. A PSI below 0.1 means the distribution is stable; above 0.25, it changed.
+- **Alerts**, with the thresholds in `params.yaml` (`monitoring`): rank correlation of the latest round below `min_rank_correlation`, Brier score of playing above `max_played_brier`, rank correlation below the recent-form baseline, PSI above `psi_alert`. They are listed in `reports/monitoring.json`, logged as warnings, and become an issue when the workflow runs.
 
 To browse the runs and the registry of production, set its `MLFLOW_TRACKING_URI` in the shell only, never in `.env`, and run `mlflow ui` as above.
 

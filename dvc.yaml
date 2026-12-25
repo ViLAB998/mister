@@ -177,6 +177,24 @@ stages:
       - reports/predictions.json:
           cache: false
 
+  monitor:
+    cmd: python -m mister.modeling.monitor
+    deps:
+      - mister/modeling/monitor.py
+      - mister/features.py
+      - data/processed/features.parquet
+      - data/processed/backtest.parquet
+      - data/processed/predictions.parquet
+      - reports/backtest.json
+    params:
+      - monitoring
+    metrics:
+      - reports/monitoring.json:
+          cache: false
+    plots:
+      - reports/figures/monitoring.png:
+          cache: false
+
   score:
     cmd: python -m mister.modeling.score
     deps:

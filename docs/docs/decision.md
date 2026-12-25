@@ -2,6 +2,21 @@
 
 Each entry records a decision, why it was taken and what it changes. Newest first.
 
+## 2026-12-25 · Monitoring: trend by round, drift and alerts
+ 
+**Context.** Once the models are retrained after every round without anyone looking at them, a worse model, a change in the league or a broken input would only be noticed on the site. The backtest already measures every round of the season, but only on demand and with no threshold.
+ 
+**Decision.**
+ 
+- A `monitor` stage after `backtest` and `predict` writes `reports/monitoring.json` and `reports/figures/monitoring.png`, and logs a run in the MLflow experiment `monitoring`.
+- Performance by round: the backtest metrics of the model and of the recent-form baseline, logged with the round as step, so MLflow draws their trend over the season.
+- Drift with the population stability index, on 10 quantile bins of the reference plus one for missing values. Features: the last 3 rounds against the same rounds of earlier seasons, so that features that grow during a season, like the season totals, are compared with the same point of the season. Predictions: those for the next round against those of the last 3 rounds of the backtest.
+- Alerts with thresholds in `params.yaml`: rank correlation of the latest round below 0.5 (the season mean is about 0.69), Brier score of playing above 0.15 (season mean about 0.11), rank correlation below the recent-form baseline, PSI above 0.25, the usual limit for a changed distribution. The retraining workflow opens an issue listing them.
+ 
+**Alternatives considered.** Evidently or a similar library: richer reports, but another dependency for a few statistics. Drift against the whole training set: the season totals and the start-of-season features would drift every week by construction. A dashboard on the site: more code for a page only the maintainer reads; MLflow and the chart in the pull request are enough.
+ 
+**Consequences.** One run per round in MLflow and possibly one issue. The thresholds are a first guess from the season so far and may raise false alarms in the first rounds of a season, when the models know little about the new players.
+
 ## 2026-12-25 · Promotion gate on the latest rounds
  
 **Context.** The registry promoted a new model if its walk-forward skill was at least the skill stored on the champion. Once the retraining runs after every round, the two skills come from different evaluations: the last test season grows by one round each time, so the comparison mixes the model with the data it was scored on. The gate must compare the two models on the same matches, and on the most recent ones, where a change in the league shows first.
