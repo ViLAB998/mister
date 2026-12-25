@@ -2,6 +2,27 @@
 
 Each entry records a decision, why it was taken and what it changes. Newest first.
 
+## 2026-12-25 · One Docker image for the API, the MCP server and the web app, deployed on Render
+ 
+**Context.** Mister has to run outside the development machine, on a free host, with the same dependencies as the tests. The API, the MCP server and the web app already run in one process (`webapp.main:create`); the data lives in PostgreSQL on Neon. Hugging Face Spaces, planned in the backlog, no longer runs Docker Spaces on the free tier, and a pay-per-use cloud would leave the bill open to anyone with the link.
+ 
+**Decision.**
+ 
+- One image, built in two stages from `python:3.12-slim` with uv: the locked dependencies are installed before the code is copied (`uv sync --locked --no-dev --no-install-project`), so a code change reuses that layer; the final stage copies the environment and the code and runs as an unprivileged user.
+- No development dependencies, no data, no models, no secrets in the image: `.dockerignore` lets in only the project files, the package and the web app. The database URL comes from the environment of the container.
+- The port comes from `PORT`, as hosting platforms set it; uvicorn trusts the forwarded headers of the platform's proxy.
+- A health check on `/health`, and in CI a job that builds the image, starts it and checks `/health`, the page and a 503 without database.
+- FastAPI and uvicorn are declared as dependencies: they were installed only because MLflow and the MCP SDK need them.
+- Hosting on Render's free tier, without a card: the service sleeps after 15 minutes without traffic and takes about a minute to wake up, and it stops instead of billing when the free quota runs out.
+- Deployment from CI, not from Render: Render's auto-deploy is off and the `deploy` job calls the deploy hook only on `main` and only after the tests and the image check pass. The hook URL is a secret of the `production` environment of the repository.
+- The MCP server keeps its protection against DNS rebinding: it accepts `localhost` and the hosts in `PUBLIC_HOSTS`, with their `https` origins, and refuses the others (421 for a host, 403 for an origin).
+- The production database is filled by the publish stage run with its URL in the shell only: the development `.env` never holds it. Publishing at every round is left to the scheduled workflow of the monitoring milestone.
+- No Docker Compose: in development Mister runs with uv against the development branch of Neon, so there is no local service to start.
+ 
+**Alternatives considered.** Hugging Face Spaces: the host of the course labs, but Docker Spaces now need a PRO subscription. Google Cloud Run: more memory and faster starts, but it needs a billing account and a budget only warns, it does not stop the service. Koyeb: similar to Render, with conflicting information on whether a card is needed. A separate image for the web app: two deployments and CORS for a page of 17 KB of libraries.
+ 
+**Consequences.** The runtime environment has about 700 MB of packages, since the package carries the pipeline dependencies (MLflow, LightGBM, Great Expectations); serving uses about 240 MB of memory on the synthetic data, within the 512 MB of the free host. Splitting the serving dependencies into their own group would shrink the image, at the cost of a second set of dependencies to keep in step.
+
 ## 2026-12-25 · Code quality with SonarQube Cloud and test coverage
  
 **Context.** Ruff checks style and lint, and the tests check behaviour, but nothing measured how much of the code the tests run, nor looked for bugs, duplications and security hotspots across the code base. The repository is public.

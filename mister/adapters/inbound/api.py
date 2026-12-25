@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from importlib.metadata import PackageNotFoundError, version
 from typing import Annotated
@@ -6,6 +6,7 @@ from typing import Annotated
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from mcp.server import MCPServer
+from mcp.server.transport_security import TransportSecuritySettings
 
 from mister.adapters.inbound.schemas import (
     Advice,
@@ -82,7 +83,20 @@ def league_settings(
         raise HTTPException(status_code=422, detail=str(error)) from error
 
 
-def create_app(use_cases: UseCases, mcp: MCPServer | None = None) -> FastAPI:
+LOCAL_HOSTS = ["127.0.0.1:*", "localhost:*", "[::1]:*"]
+LOCAL_ORIGINS = ["http://127.0.0.1:*", "http://localhost:*", "http://[::1]:*"]
+
+
+def transport_security(public_hosts: Sequence[str] = ()) -> TransportSecuritySettings:
+    return TransportSecuritySettings(
+        allowed_hosts=[*LOCAL_HOSTS, *public_hosts],
+        allowed_origins=[*LOCAL_ORIGINS, *(f"https://{host}" for host in public_hosts)],
+    )
+
+
+def create_app(
+    use_cases: UseCases, mcp: MCPServer | None = None, public_hosts: Sequence[str] = ()
+) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         if mcp is None:
@@ -181,5 +195,7 @@ def create_app(use_cases: UseCases, mcp: MCPServer | None = None) -> FastAPI:
         return RoundCheckDetail.of(use_cases.review_round.execute(round_number))
 
     if mcp is not None:
-        app.mount("/", mcp.streamable_http_app())
+        app.mount(
+            "/", mcp.streamable_http_app(transport_security=transport_security(public_hosts))
+        )
     return app

@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 import os
 
 from fastapi import FastAPI
@@ -64,9 +65,14 @@ def build_app(
     models: ModelCatalog,
     projections: ProjectionRepository,
     checks: CheckRepository,
+    public_hosts: Sequence[str] = (),
 ) -> FastAPI:
     wired = use_cases(forecasts, models, projections, checks)
-    return create_app(wired, create_mcp(wired))
+    return create_app(wired, create_mcp(wired), public_hosts)
+
+
+def public_hosts() -> list[str]:
+    return [host.strip() for host in os.getenv("PUBLIC_HOSTS", "").split(",") if host.strip()]
 
 
 def create() -> FastAPI:
@@ -78,10 +84,12 @@ def create() -> FastAPI:
             PostgresModelCatalog(engine),
             PostgresProjectionRepository(engine),
             PostgresCheckRepository(engine),
+            public_hosts(),
         )
     return build_app(
         ParquetForecastRepository(PROCESSED_DATA_DIR / "scores.parquet"),
         TrainReportCatalog(REPORTS_DIR / "train.json"),
         ParquetProjectionRepository(PROCESSED_DATA_DIR / "projection.parquet"),
         ParquetCheckRepository(PROCESSED_DATA_DIR / "backtest.parquet"),
+        public_hosts(),
     )

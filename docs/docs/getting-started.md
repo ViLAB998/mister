@@ -223,6 +223,42 @@ Use it from Claude Desktop, through the `mcp-remote` bridge, by adding to `claud
 
 The server accepts requests for `localhost` and `127.0.0.1` only; a public deployment has to list its host name.
 
+## Run with Docker
+
+The image holds the API, the MCP server and the web app, with the runtime dependencies only:
+
+```bash
+docker build -t mister .
+docker run --rm -p 8000:8000 --env-file .env mister
+```
+
+and open http://127.0.0.1:8000/. With `DATABASE_URL` in `.env` the container reads the latest prediction run from PostgreSQL; the image holds no data, so without it every data endpoint answers 503 and only `/health` and the page work. The port comes from the `PORT` variable (8000 by default), as hosting platforms expect.
+
+The image is built in two stages: the first installs the locked dependencies with uv, before copying the code, so a change to the code does not reinstall them; the second copies the environment and the code onto a clean Python image and runs as a user without privileges. `.dockerignore` lets in only `pyproject.toml`, `uv.lock`, `README.md`, `mister/` and `webapp/`: data, models, secrets and notebooks never enter the image.
+
+## Deploy
+
+Mister runs on Render's free tier as a Docker web service, built from the `Dockerfile` of `main`. Every push to `main` whose checks pass deploys it: the `deploy` job of the CI calls the deploy hook of the service, so a commit that breaks the tests or the image never goes online.
+
+Set up once, in the Render dashboard:
+
+1. New, Web Service, connect the GitHub repository, branch `main`, language Docker, instance type Free.
+2. Health check path `/health`; auto-deploy off (the CI deploys).
+3. Environment variables: `DATABASE_URL` with the connection string of the production branch of Neon, and `PUBLIC_HOSTS` with the host name of the service (for example `mister.onrender.com`), which the MCP server accepts besides `localhost`.
+4. Settings, Deploy Hook: copy the URL into a GitHub secret named `RENDER_DEPLOY_HOOK_URL`, in the `production` environment of the repository.
+
+The production database is filled by the publish stage run with its URL in the shell only, never in `.env`:
+
+```powershell
+$env:DATABASE_URL = "<production connection string>"
+uv run python -m mister.publish --report-path $env:TEMP\publish-prod.json
+Remove-Item Env:DATABASE_URL
+```
+
+A variable set in the shell wins over `.env`, and the report goes outside the repository, so `reports/publish.json` keeps the run of the development database.
+
+The free service sleeps after 15 minutes without traffic: the first request after that waits about a minute.
+
 ## Run the checks
 
 ```bash
@@ -239,7 +275,7 @@ uv run pytest --cov --cov-report=term-missing
 
 ## Check the code quality
 
-Every push to a milestone branch or to `main` and every pull request runs the same checks in GitHub Actions (`.github/workflows/ci.yml`): lint, format, tests with coverage. Then SonarQube Cloud analyses the code and the coverage report: bugs, code smells, duplications, security hotspots and the coverage of the new code. On a pull request it posts the result of the quality gate. The project settings live in `sonar-project.properties`; the vendored Preact and htm are left out.
+Every push to a milestone branch or to `main` and every pull request runs the same checks in GitHub Actions (`.github/workflows/ci.yml`): lint, format, tests with coverage. A second job builds the Docker image, starts it and checks that `/health` and the page answer and that a data endpoint answers 503 without a database. On `main`, a third job deploys when both pass. Then SonarQube Cloud analyses the code and the coverage report: bugs, code smells, duplications, security hotspots and the coverage of the new code. On a pull request it posts the result of the quality gate. The project settings live in `sonar-project.properties`; the vendored Preact and htm are left out.
 
 The analysis needs the `SONAR_TOKEN` secret of the repository (Settings, Secrets and variables, Actions) and Automatic Analysis turned off in SonarQube Cloud, since the analysis runs in CI. Without the secret the step is skipped and the other checks still run.
 

@@ -2102,6 +2102,7 @@ name = "mister"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "fastapi" },
     { name = "great-expectations" },
     { name = "joblib" },
     { name = "lightgbm" },
@@ -2121,6 +2122,7 @@ dependencies = [
     { name = "sqlalchemy" },
     { name = "tqdm" },
     { name = "typer" },
+    { name = "uvicorn" },
 ]
 
 [package.dev-dependencies]
@@ -2142,6 +2144,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "fastapi", specifier = ">=0.168.0" },
     { name = "great-expectations", specifier = ">=1.25.0" },
     { name = "joblib", specifier = ">=1.6.0" },
     { name = "lightgbm", specifier = ">=4.7.0" },
@@ -2161,6 +2164,7 @@ requires-dist = [
     { name = "sqlalchemy", specifier = ">=2.1.10" },
     { name = "tqdm" },
     { name = "typer" },
+    { name = "uvicorn", specifier = ">=0.56.0" },
 ]
 
 [package.metadata.requires-dev]
