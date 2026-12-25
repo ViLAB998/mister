@@ -231,6 +231,18 @@ uv run ruff check .
 uv run ruff format --check .
 ```
 
+To see which lines the tests run, add the coverage report (`mister` and `webapp`, branches included):
+
+```bash
+uv run pytest --cov --cov-report=term-missing
+```
+
+## Check the code quality
+
+Every push to a milestone branch or to `main` and every pull request runs the same checks in GitHub Actions (`.github/workflows/ci.yml`): lint, format, tests with coverage. Then SonarQube Cloud analyses the code and the coverage report: bugs, code smells, duplications, security hotspots and the coverage of the new code. On a pull request it posts the result of the quality gate. The project settings live in `sonar-project.properties`; the vendored Preact and htm are left out.
+
+The analysis needs the `SONAR_TOKEN` secret of the repository (Settings, Secrets and variables, Actions) and Automatic Analysis turned off in SonarQube Cloud, since the analysis runs in CI. Without the secret the step is skipped and the other checks still run.
+
 ## Browse the documentation
 
 ```bash
