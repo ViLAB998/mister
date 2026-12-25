@@ -2,6 +2,24 @@
 
 Each entry records a decision, why it was taken and what it changes. Newest first.
 
+## 2026-12-25 · Code quality with SonarQube Cloud and test coverage
+ 
+**Context.** Ruff checks style and lint, and the tests check behaviour, but nothing measured how much of the code the tests run, nor looked for bugs, duplications and security hotspots across the code base. The repository is public.
+ 
+**Decision.**
+ 
+- Tests in CI run with `pytest-cov`, on `mister` and `webapp`, branches included, and write `coverage.xml` with relative paths.
+- SonarQube Cloud, free for public projects, analyses the code in the same CI job, after the tests, with the coverage report; it decorates pull requests with the quality gate. The analysis runs in CI rather than as Automatic Analysis, which cannot read the coverage.
+- `sonar-project.properties` declares the sources (`mister`, `webapp`), the tests and the vendored libraries left out. The quality gate starts from the default one (Sonar way) and is tightened after the first analyses.
+- Without the `SONAR_TOKEN` secret the step is skipped, so a fork or a missing secret does not break the build.
+ 
+**Result** (first local run): 338 tests, 96% of the statements and branches of `mister` and `webapp`. The least covered modules are `dataset.py` (69%: the download commands call the live sources, tested through their pure helpers) and `plots.py` (0%: the empty module of the project template).
+ 
+**Alternatives considered.** GitHub CodeQL: free on public repositories and with no external account, but it covers security only, without code smells, duplications or coverage. SonarQube Server: the same analysis, but a server to host.
+ 
+**Consequences.** The CI job takes about a minute longer. A failed quality gate is shown on the pull request but does not block it: merging stays a decision of the reviewer.
+
+
 ## 2026-12-25 · Checking the predictions round by round
  
 **Context.** The walk-forward evaluation scores the models season by season, with the metrics of the models (Brier score, Poisson deviance). It does not say whether the advice of the current season is good in fantasy terms: whether the players Mister expects to score most do score most. The models in use were trained up to round 15 and had never seen round 16, which is the kind of check the user asked for, but it should hold for every round and keep holding as the season goes on.
