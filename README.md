@@ -52,6 +52,7 @@ The documentation is in `docs/` and is built with MkDocs (`uv run mkdocs serve -
 
 - [Getting started](docs/docs/getting-started.md): environment, secrets, data and pipeline
 - [Requirements](docs/docs/requirements.md) and [ML Canvas](docs/docs/ml_canvas.md)
+- [Dataset Card](docs/docs/dataset_card.md): sources, licenses, structure, quality issues and limits of the data
 - [Decisions](docs/docs/decision.md): every choice made so far and why
 
 ## Project structure
@@ -64,12 +65,12 @@ The documentation is in `docs/` and is built with MkDocs (`uv run mkdocs serve -
 ├── reports/               metrics of every stage, committed to Git
 ├── scripts/               development helpers
 ├── tests/                 unit tests
-├── webapp/               temporary web app on top of the API, outside the package
+├── webapp/                temporary web app on top of the API, outside the package
 ├── mister/
 │   ├── dataset.py         downloads from GOAL API, DataHub and Transfermarkt
 │   ├── clean.py, roles.py, elo.py, snapshot.py, features.py
-│   ├── modeling/          evaluate, ablation, train, predict, score, project
-│   ├── domain/            pure domain code: teams, roles, ScoreEngine
+│   ├── modeling/          evaluate, ablation, backtest, train, predict, score, project
+│   ├── domain/            pure domain code: teams, roles, ScoreEngine, lineup, auction, checks
 │   ├── application/       inbound ports (use cases), outbound ports, use-case services
 │   └── adapters/          implementations of the ports
 ├── dvc.yaml, dvc.lock     pipeline and versions of its outputs
