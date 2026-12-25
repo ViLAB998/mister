@@ -20,6 +20,8 @@ lightgbm:
   colsample_bytree: 0.8
 registry:
   skill_tolerance: 0.005
+  gate_rounds: 3
+  gate_tolerance: 0.0
 roles:
   seasons: 2
 scoring:
