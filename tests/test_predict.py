@@ -17,7 +17,7 @@ from mister.modeling.predict import (
     upcoming_elo,
     upcoming_features,
 )
-from mister.modeling.train import register
+from mister.modeling.train import RegistryParams, register
 from mister.snapshot import SnapshotParams
 
 KICKOFF = pd.Timestamp("2026-08-23", tz="UTC")
@@ -192,7 +192,7 @@ def test_champions_are_loaded_from_the_registry(tmp_path, monkeypatch):
     for target in PREDICTIONS:
         path = tmp_path / f"{target}.joblib"
         joblib.dump(Constant().fit(pd.DataFrame({target: [0.25]}), target), path)
-        register(target, path, info, EvaluationParams())
+        register(target, path, info, EvaluationParams(), pd.DataFrame(), RegistryParams())
 
     champions = load_champions()
 

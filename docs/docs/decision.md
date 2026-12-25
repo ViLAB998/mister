@@ -2,6 +2,20 @@
 
 Each entry records a decision, why it was taken and what it changes. Newest first.
 
+## 2026-12-25 · Promotion gate on the latest rounds
+ 
+**Context.** The registry promoted a new model if its walk-forward skill was at least the skill stored on the champion. Once the retraining runs after every round, the two skills come from different evaluations: the last test season grows by one round each time, so the comparison mixes the model with the data it was scored on. The gate must compare the two models on the same matches, and on the most recent ones, where a change in the league shows first.
+ 
+**Decision.**
+ 
+- Before registering, `train` takes the last `registry.gate_rounds` rounds of the current season (3) as a hold-out. The model chosen now (challenger) and the model of the current champion, read from the `model` tag of its version, are both fitted on every match before those rounds and scored on them with the metric of the evaluation: Brier score for playing and the cards, Poisson deviance for goals and assists.
+- The challenger becomes champion if its score is not worse than the champion's by more than `registry.gate_tolerance` (0). With no champion yet, the first version is promoted.
+- The scores of both models, the champion model and the outcome are logged on the MLflow run of the challenger (`recent_score_challenger`, `recent_score_champion`, tag `promoted`) and written to `reports/train.json`.
+ 
+**Alternatives considered.** Scoring the registered champion as it is on the latest rounds: it was trained on some of them, so it would be favoured. Keeping the stored skill: cheap, but the comparison is not on the same data. A hold-out with the round just played only: one round of 10 matches is too noisy.
+ 
+**Consequences.** Two extra fits per target at each training, a few seconds in all. When the chosen model does not change, the two scores are equal and the new version, trained on more matches, is promoted. A change of model, of hyperparameters or of features is promoted only if it is at least as good on the latest rounds.
+
 ## 2026-12-25 · Scheduled retraining in GitHub Actions with a shared MLflow
  
 **Context.** After every round the data, the models, the backtest and the predictions must be updated without anyone running the pipeline by hand. The prediction stage loads the champion models from the MLflow registry, which so far was a file on the development machine, so a machine in the cloud could not find them. DagsHub, the hosted MLflow of the course, cannot be used.
