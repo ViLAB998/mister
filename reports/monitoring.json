@@ -1,0 +1,133 @@
+{
+  "season": 2026,
+  "round": 16,
+  "next_round": 17,
+  "latest": {
+    "players": 599,
+    "played": 314,
+    "played_accuracy": 0.823,
+    "played_brier": 0.1114,
+    "exp_goals": 28.2902,
+    "goals": 36,
+    "average_points": 3.2771,
+    "best_points": 10.1,
+    "model": {
+      "error": 1.5704,
+      "rank_correlation": 0.7116,
+      "top_points": 7.45
+    },
+    "baseline": {
+      "error": 1.6305,
+      "rank_correlation": 0.6505,
+      "top_points": 7.8
+    }
+  },
+  "max_feature_psi": 0.7873,
+  "max_prediction_psi": 0.8659,
+  "drift": {
+    "feature": {
+      "home": 0.0,
+      "started_last3": 0.0025,
+      "played_last3": 0.0045,
+      "minutes_last3": 0.0056,
+      "goals_last3": 0.0015,
+      "assists_last3": 0.0,
+      "yellow_card_last3": 0.0011,
+      "started_last5": 0.0032,
+      "played_last5": 0.0065,
+      "minutes_last5": 0.01,
+      "goals_last5": 0.0008,
+      "assists_last5": 0.001,
+      "yellow_card_last5": 0.0025,
+      "started_last10": 0.0115,
+      "played_last10": 0.0135,
+      "minutes_last10": 0.0129,
+      "goals_last10": 0.0011,
+      "assists_last10": 0.001,
+      "yellow_card_last10": 0.004,
+      "last_started": 0.0015,
+      "last_minutes": 0.0041,
+      "last_sent_off": 0.0,
+      "season_played": 0.016,
+      "season_minutes": 0.0211,
+      "season_goals": 0.0016,
+      "season_assists": 0.0126,
+      "season_yellow_card": 0.0218,
+      "career_goals_per90": 0.02,
+      "career_assists_per90": 0.0149,
+      "days_since_played": 0.4133,
+      "team_elo": 0.7873,
+      "team_elo_expected": 0.3905,
+      "team_goals_for_recent": 0.305,
+      "team_goals_against_recent": 0.5259,
+      "opponent_elo": 0.16,
+      "opponent_goals_for_recent": 0.3101,
+      "opponent_goals_against_recent": 0.5278,
+      "elo_diff": 0.2129,
+      "new_season": 0.0
+    },
+    "prediction": {
+      "p_played": 0.1299,
+      "exp_goals": 0.0219,
+      "exp_assists": 0.026,
+      "p_yellow_card": 0.043,
+      "p_sent_off": 0.8659
+    }
+  },
+  "alerts": [
+    {
+      "kind": "feature_drift",
+      "name": "days_since_played",
+      "value": 0.4133,
+      "threshold": 0.25
+    },
+    {
+      "kind": "feature_drift",
+      "name": "opponent_goals_against_recent",
+      "value": 0.5278,
+      "threshold": 0.25
+    },
+    {
+      "kind": "feature_drift",
+      "name": "opponent_goals_for_recent",
+      "value": 0.3101,
+      "threshold": 0.25
+    },
+    {
+      "kind": "feature_drift",
+      "name": "team_elo",
+      "value": 0.7873,
+      "threshold": 0.25
+    },
+    {
+      "kind": "feature_drift",
+      "name": "team_elo_expected",
+      "value": 0.3905,
+      "threshold": 0.25
+    },
+    {
+      "kind": "feature_drift",
+      "name": "team_goals_against_recent",
+      "value": 0.5259,
+      "threshold": 0.25
+    },
+    {
+      "kind": "feature_drift",
+      "name": "team_goals_for_recent",
+      "value": 0.305,
+      "threshold": 0.25
+    },
+    {
+      "kind": "prediction_drift",
+      "name": "p_sent_off",
+      "value": 0.8659,
+      "threshold": 0.25
+    }
+  ],
+  "params": {
+    "drift_rounds": 3,
+    "psi_alert": 0.25,
+    "min_rank_correlation": 0.5,
+    "max_played_brier": 0.15
+  }
+}
