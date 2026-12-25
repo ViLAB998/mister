@@ -2,6 +2,50 @@
 
 Each entry records a decision, why it was taken and what it changes. Newest first.
 
+## 2026-12-25 · Monitoring: trend by round, drift and alerts
+ 
+**Context.** Once the models are retrained after every round without anyone looking at them, a worse model, a change in the league or a broken input would only be noticed on the site. The backtest already measures every round of the season, but only on demand and with no threshold.
+ 
+**Decision.**
+ 
+- A `monitor` stage after `backtest` and `predict` writes `reports/monitoring.json` and `reports/figures/monitoring.png`, and logs a run in the MLflow experiment `monitoring`.
+- Performance by round: the backtest metrics of the model and of the recent-form baseline, logged with the round as step, so MLflow draws their trend over the season.
+- Drift with the population stability index, on 10 quantile bins of the reference plus one for missing values. Features: the last 3 rounds against the same rounds of earlier seasons, so that features that grow during a season, like the season totals, are compared with the same point of the season. Predictions: those for the next round against those of the last 3 rounds of the backtest.
+- Alerts with thresholds in `params.yaml`: rank correlation of the latest round below 0.5 (the season mean is about 0.69), Brier score of playing above 0.15 (season mean about 0.11), rank correlation below the recent-form baseline, PSI above 0.25, the usual limit for a changed distribution. The retraining workflow opens an issue listing them.
+ 
+**Alternatives considered.** Evidently or a similar library: richer reports, but another dependency for a few statistics. Drift against the whole training set: the season totals and the start-of-season features would drift every week by construction. A dashboard on the site: more code for a page only the maintainer reads; MLflow and the chart in the pull request are enough.
+ 
+**Consequences.** One run per round in MLflow and possibly one issue. The thresholds are a first guess from the season so far and may raise false alarms in the first rounds of a season, when the models know little about the new players.
+
+## 2026-12-25 · Promotion gate on the latest rounds
+ 
+**Context.** The registry promoted a new model if its walk-forward skill was at least the skill stored on the champion. Once the retraining runs after every round, the two skills come from different evaluations: the last test season grows by one round each time, so the comparison mixes the model with the data it was scored on. The gate must compare the two models on the same matches, and on the most recent ones, where a change in the league shows first.
+ 
+**Decision.**
+ 
+- Before registering, `train` takes the last `registry.gate_rounds` rounds of the current season (3) as a hold-out. The model chosen now (challenger) and the model of the current champion, read from the `model` tag of its version, are both fitted on every match before those rounds and scored on them with the metric of the evaluation: Brier score for playing and the cards, Poisson deviance for goals and assists.
+- The challenger becomes champion if its score is not worse than the champion's by more than `registry.gate_tolerance` (0). With no champion yet, the first version is promoted.
+- The scores of both models, the champion model and the outcome are logged on the MLflow run of the challenger (`recent_score_challenger`, `recent_score_champion`, tag `promoted`) and written to `reports/train.json`.
+ 
+**Alternatives considered.** Scoring the registered champion as it is on the latest rounds: it was trained on some of them, so it would be favoured. Keeping the stored skill: cheap, but the comparison is not on the same data. A hold-out with the round just played only: one round of 10 matches is too noisy.
+ 
+**Consequences.** Two extra fits per target at each training, a few seconds in all. When the chosen model does not change, the two scores are equal and the new version, trained on more matches, is promoted. A change of model, of hyperparameters or of features is promoted only if it is at least as good on the latest rounds.
+
+## 2026-12-25 · Scheduled retraining in GitHub Actions with a shared MLflow
+ 
+**Context.** After every round the data, the models, the backtest and the predictions must be updated without anyone running the pipeline by hand. The prediction stage loads the champion models from the MLflow registry, which so far was a file on the development machine, so a machine in the cloud could not find them. DagsHub, the hosted MLflow of the course, cannot be used.
+ 
+**Decision.**
+ 
+- A scheduled workflow on GitHub Actions, every morning, and on demand: it downloads the rounds completed since the last run and stops if there is none; otherwise it runs the whole pipeline, pushes the data to the DVC remote and publishes the predictions to the production database. Standard runners are free for a public repository and have the memory the training needs, unlike the free tier of Render.
+- The workflow does not push to `main`: it opens a pull request with `dvc.lock`, the `.dvc` files and the reports, and starts the CI on it (a pull request opened with the workflow token does not trigger the CI by itself, a dispatch does). The site does not wait for the merge: it reads the database.
+- MLflow on services already in use: runs and registry in a `mlflow` database on the production branch of Neon, model files in the B2 bucket of DVC. The pipeline reads `MLFLOW_TRACKING_URI` and `MLFLOW_ARTIFACT_ROOT`; without them it keeps the local `mlflow.db`, so experiments on the development machine do not touch the registry used in production.
+- The secrets live in the `production` environment of the repository: the GOAL API key, the two database URLs and a B2 key.
+ 
+**Alternatives considered.** DagsHub: not available. The registry file versioned with DVC: no new service, but two runs at the same time would leave two diverging registries. Loading the joblib files instead of the registry: simpler, but it drops the champion and challenger aliases the promotion gate needs. A cron job on Render: paid, and too small to train.
+ 
+**Consequences.** Every round costs about 12 GOAL API requests and a few minutes of runner time. The champion of production is decided by the workflow; a training on the development machine registers into the local MLflow only.
+
 ## 2026-12-25 · One Docker image for the API, the MCP server and the web app, deployed on Render
  
 **Context.** Mister has to run outside the development machine, on a free host, with the same dependencies as the tests. The API, the MCP server and the web app already run in one process (`webapp.main:create`); the data lives in PostgreSQL on Neon. Hugging Face Spaces, planned in the backlog, no longer runs Docker Spaces on the free tier, and a pay-per-use cloud would leave the bill open to anyone with the link.

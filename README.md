@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/ViLAB998/mister/actions/workflows/ci.yml/badge.svg)](https://github.com/ViLAB998/mister/actions/workflows/ci.yml)
 
-Mister predicts how every Serie A player is likely to perform in the next round and turns the predictions into fantasy-football advice. It is the project work for *Software Engineering for AI-enabled Systems* (University of Bari, 2026/27).
+Mister predicts how every Serie A player is likely to perform in the next round and turns the predictions into fantasy-football advice. It runs at **https://mister-jxyu.onrender.com** (web app, API docs at `/docs`, MCP server at `/mcp`); the free service sleeps when idle, so the first visit may take about a minute. It is the project work for *Software Engineering for AI-enabled Systems* (University of Bari, 2026/27).
 
 For each player in a team's roster it estimates the chance of playing, the expected goals and assists, and the chance of a yellow and a red card, then combines them into expected fantasy points.
 
@@ -24,6 +24,7 @@ validate → clean → roles → elo → snapshots → features → evaluate →
 | `evaluate`, `ablation` | walk-forward evaluation of baselines, linear models and LightGBM on five targets |
 | `backtest` | checks every round of the current season: trains on the earlier rounds only, predicts the round and compares with what happened |
 | `train` | trains the chosen model of each target and registers it in MLflow as champion or challenger |
+| `monitor` | trend of the metrics by round, drift of features and predictions, alerts |
 | `predict`, `score` | predictions and expected fantasy points for the next round, by role |
 | `project` | expected fantasy points of every player over the rest of the season |
 | `publish` | stores them in PostgreSQL as a new prediction run, with the rounds checked, read by the API |

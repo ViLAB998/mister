@@ -12,7 +12,14 @@ import typer
 import yaml
 
 from mister.config import MODELS_DIR, PROCESSED_DATA_DIR, PROJ_ROOT, REPORTS_DIR
-from mister.modeling.evaluate import MODELS, EvaluationParams, Model, load_params, setup_mlflow
+from mister.modeling.evaluate import (
+    MODELS,
+    EvaluationParams,
+    Model,
+    load_params,
+    score,
+    setup_mlflow,
+)
 
 app = typer.Typer()
 
@@ -27,6 +34,8 @@ REQUIREMENTS = ["lightgbm", "scikit-learn", "pandas", "numpy", "joblib"]
 @dataclass(frozen=True)
 class RegistryParams:
     skill_tolerance: float = 0.005
+    gate_rounds: int = 3
+    gate_tolerance: float = 0.0
 
 
 class Predictor(mlflow.pyfunc.PythonModel):
@@ -76,19 +85,71 @@ def train(
     return trained
 
 
-def champion_skill(client: MlflowClient, name: str) -> tuple[str | None, float | None]:
+def recent_split(table: pd.DataFrame, rounds: int) -> tuple[pd.DataFrame, pd.DataFrame]:
+    season = table["season"].max()
+    current = table["season"] == season
+    last = sorted(table.loc[current, "round"].unique())[-rounds:]
+    recent = current & table["round"].isin(last)
+    return table[~recent], table[recent]
+
+
+def recent_scores(
+    target: str, names: list[str], table: pd.DataFrame, params: EvaluationParams, rounds: int
+) -> dict[str, float]:
+    before, recent = recent_split(table, rounds)
+    y_true = recent[target].to_numpy()
+    return {
+        name: score(
+            target, y_true, model_class(target, name)(params).fit(before, target).predict(recent)
+        )
+        for name in dict.fromkeys(names)
+    }
+
+
+def champion(client: MlflowClient, name: str) -> tuple[str | None, str | None]:
     try:
         version = client.get_model_version_by_alias(name, CHAMPION)
     except MlflowException:
         return None, None
-    return str(version.version), float(version.tags[SKILL_TAG])
+    return str(version.version), version.tags.get("model")
 
 
-def register(target: str, path: Path, info: dict, params: EvaluationParams) -> dict:
+def gate(
+    target: str,
+    challenger: str,
+    current: str | None,
+    table: pd.DataFrame,
+    params: EvaluationParams,
+    registry: RegistryParams,
+) -> dict:
+    if current is None:
+        return {"promoted": True}
+    scores = recent_scores(target, [challenger, current], table, params, registry.gate_rounds)
+    return {
+        "promoted": scores[challenger] <= scores[current] + registry.gate_tolerance,
+        "champion_model": current,
+        "recent_rounds": registry.gate_rounds,
+        "recent_score_challenger": scores[challenger],
+        "recent_score_champion": scores[current],
+    }
+
+
+def register(
+    target: str,
+    path: Path,
+    info: dict,
+    params: EvaluationParams,
+    table: pd.DataFrame,
+    registry: RegistryParams,
+) -> dict:
     client = MlflowClient()
     name = registered_name(target)
+    current, current_model = champion(client, name)
+    decision = gate(target, info["model"], current_model, table, params, registry)
     with mlflow.start_run(run_name=f"{target}/{info['model']}"):
-        mlflow.set_tags({"target": target, "model": info["model"]})
+        mlflow.set_tags(
+            {"target": target, "model": info["model"], "promoted": str(decision["promoted"])}
+        )
         mlflow.log_params(
             {
                 "rows": info["rows"],
@@ -97,7 +158,15 @@ def register(target: str, path: Path, info: dict, params: EvaluationParams) -> d
                 **(params.lightgbm if info["model"] == "lightgbm" else {}),
             }
         )
-        mlflow.log_metrics({SKILL_TAG: info["skill"], "walk_forward_score": info["score"]})
+        mlflow.log_metrics(
+            {
+                SKILL_TAG: info["skill"],
+                "walk_forward_score": info["score"],
+                **{
+                    key: value for key, value in decision.items() if key.startswith("recent_score")
+                },
+            }
+        )
         logged = mlflow.pyfunc.log_model(
             name="model",
             python_model=Predictor(),
@@ -111,15 +180,13 @@ def register(target: str, path: Path, info: dict, params: EvaluationParams) -> d
     client.set_model_version_tag(name, version, "model", info["model"])
     client.set_registered_model_alias(name, CHALLENGER, version)
 
-    current, current_skill = champion_skill(client, name)
-    promoted = current is None or info["skill"] >= current_skill
-    if promoted:
+    if decision["promoted"]:
         client.set_registered_model_alias(name, CHAMPION, version)
     return {
         "registered_model": name,
         "version": version,
-        "promoted": promoted,
-        "champion_version": version if promoted else current,
+        **decision,
+        "champion_version": version if decision["promoted"] else current,
     }
 
 
@@ -142,7 +209,8 @@ def main(
     params = load_params(params_path)
     registry = load_registry_params(params_path)
     evaluation = json.loads(evaluation_path.read_text(encoding="utf-8"))
-    trained = train(pd.read_parquet(input_path), evaluation, params, registry)
+    table = pd.read_parquet(input_path)
+    trained = train(table, evaluation, params, registry)
 
     models_dir.mkdir(parents=True, exist_ok=True)
     if track:
@@ -151,7 +219,10 @@ def main(
     for target, (model, info) in trained.items():
         path = models_dir / f"{target}.joblib"
         joblib.dump(model, path)
-        summary[target] = {**info, **(register(target, path, info, params) if track else {})}
+        summary[target] = {
+            **info,
+            **(register(target, path, info, params, table, registry) if track else {}),
+        }
 
     report_path.parent.mkdir(parents=True, exist_ok=True)
     report_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")

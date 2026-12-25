@@ -53,6 +53,7 @@ dev = [
     "truststore>=0.10.5",
     "pgembed>=0.2.0",
     "httpx2>=2.18.1",
+    "boto3>=1.43.117",
 ]
 
 [tool.pytest.ini_options]

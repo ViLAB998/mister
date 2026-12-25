@@ -16,6 +16,7 @@ from mister.modeling.evaluate import (
     PlayedRate,
     Poisson,
     RecentShare,
+    artifact_location,
     calibration_error,
     evaluate,
     folds,
@@ -229,3 +230,15 @@ def test_main_writes_the_report(tmp_path):
     assert set(summary["sent_off"]) == {"constant", "rate_x_played", "logistic", "lightgbm"}
     assert "calibration_error" in summary["yellow_card"]["logistic"]
     assert "calibration_error" not in summary["assists"]["poisson"]
+
+
+def test_artifacts_stay_local_without_a_shared_root(tmp_path, monkeypatch):
+    monkeypatch.delenv("MLFLOW_ARTIFACT_ROOT", raising=False)
+
+    assert artifact_location(tmp_path, "training") == (tmp_path / "mlruns").as_uri()
+
+
+def test_a_shared_root_keeps_one_folder_per_experiment(tmp_path, monkeypatch):
+    monkeypatch.setenv("MLFLOW_ARTIFACT_ROOT", "s3://mister-dvc/mlflow/")
+
+    assert artifact_location(tmp_path, "training") == "s3://mister-dvc/mlflow/training"

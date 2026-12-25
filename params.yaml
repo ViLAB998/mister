@@ -20,6 +20,13 @@ lightgbm:
   colsample_bytree: 0.8
 registry:
   skill_tolerance: 0.005
+  gate_rounds: 3
+  gate_tolerance: 0.0
+monitoring:
+  drift_rounds: 3
+  psi_alert: 0.25
+  min_rank_correlation: 0.5
+  max_played_brier: 0.15
 roles:
   seasons: 2
 scoring:

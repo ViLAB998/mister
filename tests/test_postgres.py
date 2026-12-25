@@ -1,4 +1,5 @@
 import json
+import uuid
 
 from fastapi.testclient import TestClient
 import pandas as pd
@@ -106,6 +107,44 @@ def test_an_empty_database_means_data_unavailable(engine):
         PostgresModelCatalog(engine).champions()
     with pytest.raises(DataUnavailableError):
         PostgresProjectionRepository(engine).season()
+
+
+@pytest.fixture
+def bare(postgres_url):
+    schema = f"bare_{uuid.uuid4().hex[:12]}"
+    engine = engine_for(postgres_url, schema=schema)
+    with engine.begin() as connection:
+        connection.execute(text(f'CREATE SCHEMA "{schema}"'))
+    yield engine
+    with engine.begin() as connection:
+        connection.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
+    engine.dispose()
+
+
+def test_a_database_never_published_means_data_unavailable(bare):
+    with pytest.raises(DataUnavailableError):
+        PostgresForecastRepository(bare).next_round()
+    with pytest.raises(DataUnavailableError):
+        PostgresModelCatalog(bare).champions()
+    with pytest.raises(DataUnavailableError):
+        PostgresProjectionRepository(bare).season()
+    with pytest.raises(DataUnavailableError):
+        PostgresCheckRepository(bare).rounds()
+
+
+def test_the_api_answers_503_before_the_first_publish(bare):
+    client = TestClient(
+        build_app(
+            PostgresForecastRepository(bare),
+            PostgresModelCatalog(bare),
+            PostgresProjectionRepository(bare),
+            PostgresCheckRepository(bare),
+        )
+    )
+
+    for path in ("/predictions", "/projections", "/models", "/checks"):
+        assert client.get(path).status_code == 503
+    assert client.get("/health").status_code == 200
 
 
 def test_the_api_serves_the_database(engine, outputs):

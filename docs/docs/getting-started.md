@@ -25,10 +25,21 @@ Create a file named `.env` in the project root. It is ignored by Git and must ne
 
 ```
 GOAL_API_KEY=your-key
-DATABASE_URL=postgresql://user:password@host/dbname?sslmode=require
+DATABASE_URL=postgresql://user:password@host/neondb?sslmode=require
+MLFLOW_TRACKING_URI=postgresql+psycopg://user:password@host/mlflow?sslmode=require
+MLFLOW_ARTIFACT_ROOT=s3://mister-dvc/mlflow/test
+MLFLOW_S3_ENDPOINT_URL=https://s3.eu-central-003.backblazeb2.com
+AWS_DEFAULT_REGION=eu-central-003
+AWS_ACCESS_KEY_ID=your-b2-key-id
+AWS_SECRET_ACCESS_KEY=your-b2-application-key
 ```
 
-`DATABASE_URL` points to the PostgreSQL database where the pipeline publishes the predictions and the API reads them. The database is hosted on Neon, with two branches: `main` is production and its URL lives only in the production environment; `test` is the development database and its URL goes in `.env`. The tests never read `DATABASE_URL`: they start their own embedded PostgreSQL.
+The databases are hosted on Neon, with two branches in use: `test` for development, whose URLs go in `.env`, and `mister-production`, created from `test`, whose URLs live only in the production environment (Render and the `production` environment of the GitHub repository). Each branch has two databases:
+
+- `neondb`, where the pipeline publishes the predictions and the API reads them (`DATABASE_URL`);
+- `mlflow`, the runs and the model registry of MLflow (`MLFLOW_TRACKING_URI`, with the scheme `postgresql+psycopg://` and the direct host, not the pooled one).
+
+The model files of MLflow go to the B2 bucket of DVC, under `mlflow/test` for development and `mlflow/production` for production (`MLFLOW_ARTIFACT_ROOT`), with a B2 key that can read and write the bucket. Without the MLflow variables the runs stay in a local `mlflow.db`. The tests never read these variables: they start their own embedded PostgreSQL and a local MLflow.
 
 ## Get the data
 
@@ -106,8 +117,9 @@ DVC runs only the stages whose code or input data changed since the last run, an
 | `evaluate` | `features`, `params.yaml` (`evaluation`, `lightgbm`) | walk-forward scores of the baselines, the linear models and LightGBM for the five targets (plays, goals, assists, yellow and red card) in `reports/evaluation.json`; runs logged to MLflow |
 | `ablation` | `features`, `params.yaml` (`evaluation`, `lightgbm`) | change in skill of the production model of each target without each feature group in `reports/ablation.json`; runs logged to MLflow |
 | `backtest` | `features`, `matches`, `roles.parquet`, `reports/evaluation.json`, `params.yaml` (`lightgbm`, `registry`, `scoring`) | for every round of the current season, the models chosen by the evaluation trained on the earlier rounds only, their predictions for the round and what happened: `backtest.parquet` in `data/processed/` (one row per roster player: predictions, expected points, those of the recent-form baseline, outcome and scored points), `reports/backtest.json` (per round and on average: share of players whose taking the field was predicted right, expected and scored goals, mean points of the 10 players with the most expected points, of the best 10 and of a random roster player, rank correlation between expected and scored points, the same for the baseline) |
-| `train` | `features`, `reports/evaluation.json`, `params.yaml` (`lightgbm`, `registry`) | the chosen model of each target trained on every match played, in `models/`; registered in MLflow as `mister-<target>` with `champion` and `challenger` aliases; `reports/train.json` |
+| `train` | `features`, `reports/evaluation.json`, `params.yaml` (`lightgbm`, `registry`) | the chosen model of each target trained on every match played, in `models/`; registered in MLflow as `mister-<target>`: always `challenger`, `champion` only if not worse than the current champion on the last rounds of the season; `reports/train.json` |
 | `predict` | fixtures of the next round, `matches`, `appearances`, `team_elo`, `team_ratings`, champion models | `predictions.parquet` in `data/processed/` (one row per roster player: chance of playing, expected goals and assists, chance of a yellow and a red card), `reports/predictions.json` |
+| `monitor` | `features.parquet`, `backtest.parquet`, `predictions.parquet`, `reports/backtest.json`, `params.yaml` (`monitoring`) | `reports/monitoring.json` (metrics of the latest round, drift of every feature and prediction, alerts), `reports/figures/monitoring.png` (trend by round); a run in the `monitoring` experiment of MLflow with the metrics of every round as steps |
 | `score` | `predictions.parquet`, `roles.parquet`, `params.yaml` (`scoring`) | `scores.parquet` in `data/processed/` (role, expected goals conceded per team, expected fantasy points for the role; players without a role are scored as outfield players), `reports/scores.json` |
 | `project` | fixtures of the rest of the season, the same inputs as `predict`, `roles.parquet`, `params.yaml` (`scoring`) | `projection.parquet` in `data/processed/` (one row per roster player: remaining matches, expected appearances, goals, assists, cards, goals conceded per appearance, clean sheets and fantasy points over the rest of the season), `reports/projection.json` |
 | `publish` | `scores.parquet`, `projection.parquet`, `backtest.parquet`, `reports/train.json`, `DATABASE_URL` | a new prediction run in PostgreSQL (teams, players, predictions, projection, models in use) and the rounds checked by `backtest`, which replace those of the same season; `reports/publish.json` with the run id |
@@ -131,11 +143,13 @@ After a run, upload the new outputs with `uv run dvc push` and commit `dvc.lock`
 
 ## Track the experiments
 
-The `evaluate` stage logs every model and every test season to MLflow. By default the runs are stored locally in `mlflow.db` (ignored by Git); set `MLFLOW_TRACKING_URI` in `.env` to use a remote server instead. Browse them with:
+The `evaluate` stage logs every model and every test season to MLflow, in the database and the bucket folder set in `.env` (local `mlflow.db` without them). Browse them with:
 
-```bash
-uv run mlflow ui --backend-store-uri sqlite:///mlflow.db
+```powershell
+uv run mlflow ui --backend-store-uri $env:MLFLOW_TRACKING_URI
 ```
+
+PowerShell does not read `.env`: set `MLFLOW_TRACKING_URI` and the B2 variables in the shell first, or use `uv run --env-file .env mlflow ui --backend-store-uri <url>`.
 
 Then open <http://127.0.0.1:5000> and the `walk-forward` experiment: one parent run per target and model, with one nested run per test season.
 
@@ -221,7 +235,13 @@ Use it from Claude Desktop, through the `mcp-remote` bridge, by adding to `claud
 }
 ```
 
-The server accepts requests for `localhost` and `127.0.0.1` only; a public deployment has to list its host name.
+The server accepts requests for `localhost`, `127.0.0.1` and the hosts listed in `PUBLIC_HOSTS`, with their `https` origins; any other host gets 421 and any other origin 403.
+
+### Online
+
+The deployed server is at https://mister-jxyu.onrender.com/mcp. To use it from Claude, add it as a custom connector (Settings, Connectors, Add custom connector) with that URL, then ask in a chat with the connector enabled, for example *Who should I start up front between Malen, Thuram and Krstović next round?* or *How did Mister do in round 16?*.
+
+`notebooks/5.0-vl-mcp-online-check.ipynb` checks the deployed server without Node.js: it wakes the service, lists the tools, calls each of them, sends the requests that must fail and checks that the server refuses an origin of another site. `MISTER_URL` points it to another deployment.
 
 ## Run with Docker
 
@@ -238,16 +258,15 @@ The image is built in two stages: the first installs the locked dependencies wit
 
 ## Deploy
 
-Mister runs on Render's free tier as a Docker web service, built from the `Dockerfile` of `main`. Every push to `main` whose checks pass deploys it: the `deploy` job of the CI calls the deploy hook of the service, so a commit that breaks the tests or the image never goes online.
+Mister runs on Render's free tier as a Docker web service, built from the `Dockerfile` of `main`. Every push to `main` whose checks pass deploys it: Render waits for the GitHub Actions checks of the commit (`checks` and `image`) and deploys only if all of them pass, so a commit that breaks the tests or the image never goes online.
 
 Set up once, in the Render dashboard:
 
 1. New, Web Service, connect the GitHub repository, branch `main`, language Docker, instance type Free.
-2. Health check path `/health`; auto-deploy off (the CI deploys).
-3. Environment variables: `DATABASE_URL` with the connection string of the production branch of Neon, and `PUBLIC_HOSTS` with the host name of the service (for example `mister.onrender.com`), which the MCP server accepts besides `localhost`.
-4. Settings, Deploy Hook: copy the URL into a GitHub secret named `RENDER_DEPLOY_HOOK_URL`, in the `production` environment of the repository.
+2. Health check path `/health`; Auto-Deploy *After CI Checks Pass*.
+3. Environment variables: `DATABASE_URL` with the connection string of the `mister-production` branch of Neon, and `PUBLIC_HOSTS` with the host name of the service (`mister-jxyu.onrender.com`), which the MCP server accepts besides `localhost`.
 
-The production database is filled by the publish stage run with its URL in the shell only, never in `.env`:
+The `mister-production` branch of Neon was created from `test`, so it started with every prediction run published until then, round 16 included. From then on it is filled by the publish stage run with its URL in the shell only, never in `.env`:
 
 ```powershell
 $env:DATABASE_URL = "<production connection string>"
@@ -258,6 +277,36 @@ Remove-Item Env:DATABASE_URL
 A variable set in the shell wins over `.env`, and the report goes outside the repository, so `reports/publish.json` keeps the run of the development database.
 
 The free service sleeps after 15 minutes without traffic: the first request after that waits about a minute.
+
+## Retrain after every round
+
+`.github/workflows/retrain.yml` runs every morning at 05:17 UTC, and on demand from the Actions tab (with *force* to run the pipeline even without a new round). It:
+
+1. pulls the raw data from the DVC remote;
+2. downloads the rounds completed since the last run; if there is none, it stops there;
+3. downloads the fixtures, runs `dvc repro` (retraining, backtest, predictions, publish to the production database) and pushes the new data to the remote;
+4. opens a pull request to `main` with the new `dvc.lock`, `.dvc` files and reports, and starts the CI on it;
+5. if the `monitor` stage raised alerts, opens an issue that lists them and links the pull request.
+
+The site reads the new predictions from the database as soon as the publish stage ends; the pull request records the versions that produced them.
+
+The workflow uses the MLflow of production: the `mlflow` database of the `mister-production` branch and the `mlflow/production` folder of the bucket. Development uses the same layout on the `test` branch and `mlflow/test`, so a training on the development machine never changes the champion of production.
+
+Set up once:
+
+1. In Neon, create a database `mlflow` on both the `test` and the `mister-production` branch (Databases, New database). Copy each connection string from the direct host, not the pooled one, and change the scheme from `postgresql://` to `postgresql+psycopg://`: the `test` one goes in `.env`, the `mister-production` one in the secret below.
+2. In GitHub, Settings, Environments, `production`, add the environment secrets `GOAL_API_KEY`, `DATABASE_URL` (the `neondb` database of the `mister-production` branch), `MLFLOW_TRACKING_URI` (the `mlflow` database), `B2_KEY_ID` and `B2_APPLICATION_KEY` (a B2 application key that can read and write the bucket).
+3. Run the workflow once with *force*: the first training registers version 1 of every model and promotes it to champion.
+
+## Monitor the models
+
+The `monitor` stage watches the models after every round:
+
+- **Performance**: the metrics of the backtest for each round of the season (Brier score of playing, rank correlation between expected and scored points, mean points of the top 10, expected and scored goals), for the model and for the recent-form baseline. They are drawn in `reports/figures/monitoring.png` and logged in MLflow, experiment `monitoring`, one step per round, so the charts of a run show the trend.
+- **Drift**: the population stability index (PSI) of every feature in the last `drift_rounds` rounds against the same rounds of earlier seasons, and of every prediction for the next round against those of the last rounds. A PSI below 0.1 means the distribution is stable; above 0.25, it changed.
+- **Alerts**, with the thresholds in `params.yaml` (`monitoring`): rank correlation of the latest round below `min_rank_correlation`, Brier score of playing above `max_played_brier`, rank correlation below the recent-form baseline, PSI above `psi_alert`. They are listed in `reports/monitoring.json`, logged as warnings, and become an issue when the workflow runs.
+
+To browse the runs and the registry of production, set its `MLFLOW_TRACKING_URI` in the shell only, never in `.env`, and run `mlflow ui` as above.
 
 ## Run the checks
 
@@ -275,7 +324,7 @@ uv run pytest --cov --cov-report=term-missing
 
 ## Check the code quality
 
-Every push to a milestone branch or to `main` and every pull request runs the same checks in GitHub Actions (`.github/workflows/ci.yml`): lint, format, tests with coverage. A second job builds the Docker image, starts it and checks that `/health` and the page answer and that a data endpoint answers 503 without a database. On `main`, a third job deploys when both pass. Then SonarQube Cloud analyses the code and the coverage report: bugs, code smells, duplications, security hotspots and the coverage of the new code. On a pull request it posts the result of the quality gate. The project settings live in `sonar-project.properties`; the vendored Preact and htm are left out.
+Every push to a milestone branch or to `main` and every pull request runs the same checks in GitHub Actions (`.github/workflows/ci.yml`): lint, format, tests with coverage. A second job builds the Docker image, starts it and checks that `/health` and the page answer and that a data endpoint answers 503 without a database. Render deploys `main` when both pass. Then SonarQube Cloud analyses the code and the coverage report: bugs, code smells, duplications, security hotspots and the coverage of the new code. On a pull request it posts the result of the quality gate. The project settings live in `sonar-project.properties`; the vendored Preact and htm are left out.
 
 The analysis needs the `SONAR_TOKEN` secret of the repository (Settings, Secrets and variables, Actions) and Automatic Analysis turned off in SonarQube Cloud, since the analysis runs in CI. Without the secret the step is skipped and the other checks still run.
 
