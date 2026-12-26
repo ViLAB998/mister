@@ -35,11 +35,12 @@ jobs:
       AWS_DEFAULT_REGION: eu-central-003
       AWS_ACCESS_KEY_ID: ${{ secrets.B2_KEY_ID }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.B2_APPLICATION_KEY }}
-      GH_TOKEN: ${{ github.token }}
+      GH_TOKEN: ${{ secrets.RETRAIN_TOKEN }}
     steps:
       - uses: actions/checkout@v5
         with:
           ref: main
+          token: ${{ secrets.RETRAIN_TOKEN }}
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
@@ -47,7 +48,7 @@ jobs:
         run: uv sync --locked
       - name: Check the secrets
         run: |
-          for name in GOAL_API_KEY DATABASE_URL MLFLOW_TRACKING_URI AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
+          for name in GOAL_API_KEY DATABASE_URL MLFLOW_TRACKING_URI AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY GH_TOKEN; do
             test -n "${!name}" || { echo "$name is not set"; exit 1; }
           done
       - name: Pull the raw data
@@ -90,8 +91,7 @@ jobs:
             --title "Retrain: predictions for round ${round}" \
             --body "Scheduled retraining (run ${GITHUB_RUN_ID}): new rounds downloaded, pipeline run, data pushed to the DVC remote and predictions for round ${round} published to the production database. This pull request records the new data versions and reports. Monitoring: $(jq '.alerts | length' reports/monitoring.json) alerts, see reports/monitoring.json and reports/figures/monitoring.png.")
           echo "url=$url" >> "$GITHUB_OUTPUT"
-          gh workflow run ci.yml --ref "$branch"
-          gh pr merge "$url" --auto --squash --delete-branch
+          gh pr merge "$url" --auto --squash
       - name: Open an issue for the monitoring alerts
         if: steps.download.outputs.new == 'true' || inputs.force
         run: |
